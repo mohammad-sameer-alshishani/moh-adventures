@@ -71,7 +71,7 @@ addEventListener('keyup', e => { if (MAP[e.code] && held.delete(MAP[e.code])) ga
 
 const clock = new THREE.Clock(); let resized = false, T = 0, warm = 0, ups = 0; const times = [];
 function frame() {
-  const raw = clock.getDelta(), dt = Math.min(raw, .05); T += dt; if (document.hidden) return; if (resized) { resized = false; size(); } // before drawing, or the screen flashes black
+  const raw = clock.getDelta(), dt = Math.min(raw, .05); if (document.hidden || ui.adding) return; T += dt; // the phone's whole strength goes to preparing the photos if (resized) { resized = false; size(); } // before drawing, or the screen flashes black
   white += (whiteTo - white) * (calm ? 1 : 1 - Math.exp(-dt * (whiteTo ? 6 : 2.4))); grade.uniforms.white.value = white < .004 ? 0 : white; grade.uniforms.t.value = calm ? 0 : T; grade.uniforms.sepia.value = sepia;
   if (mode === 'earth') { earth.update(dt, T, camera, !!down, calm); renderer.toneMappingExposure = 1; bloom.strength = .32; ui.pins(earth.pins().map(p => earth.project(p, camera, innerWidth, innerHeight))); }
   else { if (!down && ride.st.v > 3) { input.lx *= Math.exp(-dt * 1.2); input.ly *= Math.exp(-dt * 1.2); } if (ui.modal()) input.throttle = 0; else if (ui.cruise) { if (held.has('d')) { ui.setCruise(false); input.throttle = -1; } else input.throttle = 1; } ride.update(dt, T, camera, input, calm); renderer.toneMappingExposure = ride.st.exposure; bloom.strength = .22; ui.hud(ride.st, ride.inTunnel()); }

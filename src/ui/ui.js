@@ -39,6 +39,7 @@ export class UI {
   talk(on) { this.waits = false; this.held = false; if (!on) return this.au.pause(); if (this.au.ended) this.au.currentTime = 0; this.au.play().catch(e => { if (e.name === 'NotAllowedError') { this.voB.classList.add('ask'); addEventListener('pointerup', () => { if (this.au.paused && !this.hudEl.hidden) this.au.play().then(() => this.voB.classList.remove('ask')).catch(() => {}); }, { once: true }); } }); }
   setCruise(on) { this.cruise = on; this.gasB.textContent = on ? 'وقّف' : 'امشي'; this.gasB.classList.toggle('on', on); if (!on) this.cb.gas(0); }
   owner() { return canEdit(); }
+  get adding() { return !!document.querySelector('dialog.studio[open]'); }
   modal() { return !!document.querySelector('dialog[open]'); }
   dialog(cls, label, ...kids) {
     const d = h('dialog', { class: cls, 'aria-label': label }, ...kids); d.addEventListener('close', () => { d.dispatchEvent(new Event('gone')); d.remove(); }); d.addEventListener('pointerdown', e => { d.hit = e.target === d; }); d.addEventListener('click', e => { if (e.target === d && d.hit && !d.dataset.keep) d.close(); });
