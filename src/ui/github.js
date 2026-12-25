@@ -1,8 +1,11 @@
 // Saves straight from the browser to the user's own repository. The key never goes anywhere except api.github.com.
+import { inApp, key } from './app.js';
 const FILE = 'public/content/entries.json', KEY = 'moh-github';
-export const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY)); } catch { return null; } };
-export const remember = (c, keep) => { forget(); (keep ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); };
-export const forget = () => { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); };
+let held = null; // in the app the key lives in the phone's own locked storage
+export const loadKey = async () => { if (inApp) held = JSON.parse(await key.get()); };
+export const saved = () => { if (inApp) return held; try { return JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY)); } catch { return null; } };
+export const remember = async (c, keep) => { if (inApp) { await key.set(JSON.stringify(c)); held = c; return; } forget(); (keep ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); };
+export const forget = async () => { if (inApp) { await key.drop(); held = null; return; } sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); };
 export const guessRepo = () => { const m = location.hostname.match(/^([\w-]+)\.github\.io$/i), p = location.pathname.split('/').filter(Boolean)[0]; return m ? { owner: m[1], repo: p || `${m[1]}.github.io` } : { owner: '', repo: '' }; };
 export const filesOf = e => [...(e.media || []).flatMap(m => [m.src, m.thumb]), e.voice?.src];
 class GitError extends Error { constructor(s, m) { super(m); this.status = s; } }

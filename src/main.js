@@ -9,7 +9,8 @@ import { createRide } from './world/ride.js';
 import { UI } from './ui/ui.js';
 import { store, loadEntries, resolveMedia } from './ui/store.js';
 import { lines } from './ui/track.js';
-import { startApp, takeShared, wantsAdd } from './ui/app.js';
+import { inApp, onShared, takeShared } from './ui/app.js';
+import { loadKey } from './ui/github.js';
 import '@fontsource/rakkas/arabic-400.css'; import '@fontsource/rakkas/latin-400.css';
 import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'; import '@fontsource/ibm-plex-sans-arabic/latin-400.css'; import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'; import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 import './style.css';
@@ -33,22 +34,24 @@ const maxDpr = Math.min(devicePixelRatio || 1, phone ? 1.6 : 2); let dpr = maxDp
 function size() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); composer.setPixelRatio(dpr); composer.setSize(w, h); }
 addEventListener('resize', size);
 
+if (inApp) window.mohBack = () => ui.back(mode === 'ride');
+let up; const awakeEarth = new Promise(r => { up = r; });
 async function start() {
   let n = 0; const step = () => ui.progress(++n / 11); size();
-  await loadEntries(BASE); step(); earth = await createEarth(renderer, BASE, step); earth.setPins(store.entries.filter(e => e.lat != null)); rp.scene = earth.scene; step();
-  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); const got = await takeShared(); if (got) return ui.shared(got); if (wantsAdd()) return ui.studio(); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
+  await loadEntries(BASE); step(); if (inApp) { onShared(l => ui.shared(l)); await loadKey().catch(e => console.warn('key', e)); takeShared().then(l => l && ui.shared(l)).catch(console.warn); } earth = await createEarth(renderer, BASE, step); earth.setPins(store.entries.filter(e => e.lat != null)); rp.scene = earth.scene; step();
+  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); up(); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
 }
 const rideReady = road => ride ? ride.route(road) : (rideReady.p ??= createRide(renderer, quality, BASE, () => {}, store.bike, road, store.colour).then(r => ride = r).catch(e => { rideReady.p = null; throw e; }));
 
 const setHash = (id, push) => { const u = location.pathname + location.search + (id ? '#' + id : ''); if (location.hash.slice(1) !== id) history[push ? 'pushState' : 'replaceState'](null, '', u); };
 const fromHash = () => { const id = decodeURIComponent(location.hash.slice(1)); if (!id) return null; const e = store.entries.find(e => e.id === id); if (!e) { ui.toast('هالرابط لرحلة مش موجودة. يمكن انحذفت.', true); setHash(''); } return e; };
 addEventListener('popstate', () => { if (!earth || busy) return; document.querySelectorAll('dialog[open]:not(.studio)').forEach(d => d.close()); const e = fromHash(); if (e) { if (e !== entry) go(e, false); } else if (mode === 'ride') home(false); });
-async function go(e, push = true) {
-  if (busy) return; if (e.type === 'creature') { if (mode === 'earth') setHash(e.id, false); return ui.creature(e); } setHash(e.id, push && mode === 'earth');
+async function go(e, push = true, to) {
+  await awakeEarth; if (busy) return; if (e.type === 'creature') { if (mode === 'earth') setHash(e.id, false); return ui.creature(e); } setHash(e.id, push && mode === 'earth');
   busy = true; const back = mode === 'ride'; ui.enter(e); let slow; const real = lines(e.track); if (!back) earth.dive(e, real); whiteTo = 0; await wait(calm ? 0 : back ? 0 : real.length ? 3500 : 1500); whiteTo = 1; await wait(calm ? 80 : 750);
   slow = setTimeout(() => ui.wait(true), 500);
   try { await rideReady(e.road); beasts = store.entries.filter(x => x.type === 'creature' && x.ride === e.id).slice(0, 9); ride.load(e, resolveMedia, beasts); entry = e; mode = 'ride'; rp.scene = ride.scene; await renderer.compileAsync(ride.scene, camera); } catch (err) { console.error(err); clearTimeout(slow); ui.wait(false); whiteTo = 0; busy = false; mode = 'earth'; setHash(''); rp.scene = earth.scene; earth.reset(); ui.home(); return ui.toast('ما قدرنا نحمل المكان. تأكد من النت وجرب مرة ثانية.', true); }
-  clearTimeout(slow); ui.wait(false); sepia = e.type === 'memory' ? 1 : 0; input.lx = input.ly = 0; await wait(120); whiteTo = 0; ui.riding(e); busy = false; warm = 0;
+  clearTimeout(slow); ui.wait(false); sepia = e.type === 'memory' ? 1 : 0; input.lx = input.ly = 0; await wait(120); whiteTo = 0; ui.riding(e); if (to) { ride.jump(to); ui.setCruise(true); } busy = false; warm = 0;
 }
 async function home(clear = true) { if (busy || mode === 'earth') return; if (clear) setHash(''); busy = true; ui.leave(); whiteTo = 1; await wait(calm ? 60 : 480); ride.stop(); mode = 'earth'; entry = null; sepia = 0; earth.reset(); rp.scene = earth.scene; whiteTo = 0; ui.home(); busy = false; warm = 0; }
 
@@ -76,5 +79,5 @@ function frame() {
   if (++warm > 50) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], low = Math.min(maxDpr, .9); times.length = 0; if (f > .025 && dpr > low) { dpr = Math.max(low, dpr * .86); resized = true; } else if (f < .0125 && dpr < maxDpr && ups < 3) { ups++; dpr = Math.min(maxDpr, dpr * 1.12); resized = true; } } }
 }
 const loop = () => renderer.setAnimationLoop(frame);
-startApp(BASE); start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });
+start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });
 if (import.meta.env.DEV) window.__moh = { go, home, ui, store, get ride() { return ride; }, get earth() { return earth; }, camera, renderer, get dpr() { return dpr; }, frame, grade, shot(w, h) { const o = dpr; dpr = 1; camera.aspect = w / h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h); ride.update(0.0001, T, camera, input, calm); composer.render(0); const u = canvas.toDataURL('image/webp', .9); dpr = o; size(); return u; } };

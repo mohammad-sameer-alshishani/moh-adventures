@@ -5,8 +5,7 @@ import { ROUTES, ROUTE, ROUTE_ID, at, T0, T1, START, END } from './path.js';
 import { makeSea } from './sea.js';
 import { makeBike } from './bike.js';
 import { makeBoards } from './boards.js';
-
-const label = (g, w, h, text, sub) => { g.fillStyle = '#16181a'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff10'; for (let x = 0; x < w; x += 64) g.fillRect(x, h * .08, 34, h * .05), g.fillRect(x, h * .87, 34, h * .05); g.fillStyle = '#ffb443'; g.beginPath(); g.arc(w / 2, h * .44, h * .15, 0, 7); g.fill(); g.fillStyle = '#16181a'; g.beginPath(); g.moveTo(w / 2 - h * .045, h * .36); g.lineTo(w / 2 + h * .08, h * .44); g.lineTo(w / 2 - h * .045, h * .52); g.fill(); g.fillStyle = '#fff6e6'; g.font = `600 ${h * .07}px "IBM Plex Sans Arabic"`; g.textAlign = 'center'; g.direction = 'rtl'; g.fillText(text, w / 2, h * .73, w * .84); };
+import { makeGallery } from './gallery.js';
 
 export async function createRide(renderer, quality, base, step, kind, first, colour) {
   const known = r => ROUTES[r] ? r : 'pass'; bakeNoise(renderer); step(); await loadLand(base, known(first), step); let loaded = ROUTE_ID;
@@ -30,59 +29,34 @@ export async function createRide(renderer, quality, base, step, kind, first, col
   let lightK = 1; const sunny = p => { const s = U.uSun.value; for (let t = 6; t < 900; t *= 1.22) if (p.y + s.y * t < hAt(p.x + s.x * t, p.z + s.z * t)) return 0; return 1; };
   const bf = new THREE.Vector3(), br = new THREE.Vector3(), bu = new THREE.Vector3(), bmx = new THREE.Matrix4(), bq = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
 
-  const gallery = new THREE.Group(); scene.add(gallery);
-  const steel = new THREE.MeshBasicMaterial({ color: '#0d0c0b' }), wash = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 4.6, 3) });
-  let frames = [];
-  function clearFrames() { frames.forEach(f => { f.video?.pause(); f.video?.removeAttribute('src'); f.tex?.dispose(); f.pic.material.dispose(); f.pic.geometry.dispose(); f.box.geometry.dispose(); }); frames = []; gallery.clear(); }
-  function hang(media, resolve) {
-    clearFrames(); const n = Math.min(media.length, 40); if (!n) return; const a = T0 + 34, b = T1 - 34, gap = Math.min(24, (b - a) / Math.max(1, n - 1)), first = (a + b) / 2 - gap * (n - 1) / 2, o = {};
-    for (let i = 0; i < n; i++) {
-      const m = media[i], s = first + gap * i, side = i % 2 ? -1 : 1, ar = Math.min(2, Math.max(.6, (m.w || 3) / (m.h || 2))), h = Math.min(2.95, 4.4 / ar), w = h * ar; at(s, o);
-      const g = new THREE.Group(), pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: '#201c18' })), box = new THREE.Mesh(new THREE.BoxGeometry(w + .2, h + .2, .1), steel), bar = new THREE.Mesh(new THREE.BoxGeometry(w * .6, .05, .08), wash);
-      pic.position.z = .06; bar.position.set(0, h / 2 + .28, .3); g.add(box, pic, bar);
-      const ang = side > 0 ? .42 : .6, u = side * (4.72 - Math.sin(ang) * w / 2 - .1); g.position.set(o.x - o.tz * u, o.y + 1 + h / 2, o.z + o.tx * u);
-      const nx = o.tz * side * Math.cos(ang) - o.tx * Math.sin(ang), nz = -o.tx * side * Math.cos(ang) - o.tz * Math.sin(ang); g.rotation.y = Math.atan2(nx, nz);
-      gallery.add(g); pic.userData.i = i; frames.push({ m, s, pic, box, src: resolve(m) });
-    }
-  }
-  const loader = new THREE.TextureLoader();
-  function near(f, on) {
-    if (on && !f.asked) {
-      f.asked = true; const show = t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; f.tex = t; f.pic.material.map = t; f.pic.material.color.setScalar(1.25); f.pic.material.needsUpdate = true; };
-      if (f.src.thumb) loader.load(f.src.thumb, show, undefined, () => { f.asked = 'failed'; });
-      else if (f.m.kind === 'image') loader.load(f.src.src, show, undefined, () => { f.asked = 'failed'; });
-      else { const c = document.createElement('canvas'); c.width = 1024; c.height = 576; label(c.getContext('2d'), 1024, 576, f.m.caption || 'فيديو'); show(new THREE.CanvasTexture(c)); }
-    }
-    if (f.m.kind === 'video' && Math.abs(f.s - st.s) < 60 && on && !f.video) {
-      const v = f.video = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, src: f.src.src }); v.play().then(() => { const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace; f.tex?.dispose(); f.tex = t; f.pic.material.map = t; f.pic.material.needsUpdate = true; }).catch(() => {});
-    } else if (f.video) Math.abs(f.s - st.s) < 60 ? f.video.paused && f.video.play().catch(() => {}) : f.video.pause();
-  }
-
-  const st = { s: START, v: 0, intro: 1, roll: 0, steer: 0, board: -1, hold: false, lx: 0, ly: 0, exposure: 1, ready: false, day: null };
+  const gallery = makeGallery(); scene.add(gallery.group);
+  const st = { s: START, v: 0, intro: 1, roll: 0, steer: 0, board: -1, shot: null, aim: 0, hold: false, lx: 0, ly: 0, exposure: 1, ready: false, day: null };
   const o = {}, a = {}, cam0 = new THREE.Vector3(), look0 = new THREE.Vector3(), cam1 = new THREE.Vector3(), look1 = new THREE.Vector3(), ray = new THREE.Raycaster();
   const ease = t => t * t * (3 - 2 * t);
   return {
-    scene, st, count: () => frames.length,
+    scene, st, count: gallery.count,
     async route(id) { // swap the whole landscape
       id = known(id); if (id === loaded) return; await loadLand(base, id); loaded = id; land.userData.rebuild(); scene.remove(road); road.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); }); road = makeRoad(); scene.add(road);
     },
-    load(e, resolve, creatures) { const P = setScene(e.scene), t = setTime(e.time, ROUTE.az[e.time] ?? ROUTE.az.day); sea.visible = !!ROUTE.sea; st.exposure = t.exp; plants.userData.plant(P); bakeShadow(renderer, plants.userData.trees(), quality); hang(e.media || [], resolve); reflect(); boards.set(creatures, resolve); flies.visible = t.night > 0 && e.scene !== 'desert'; birds.visible = !t.night; Object.assign(st, { s: START, v: 0, intro: 1, roll: 0, steer: 0, board: -1, hold: false }); },
-    stop() { clearFrames(); boards.clear(); },
+    load(e, resolve, creatures) { const P = setScene(e.scene), t = setTime(e.time, ROUTE.az[e.time] ?? ROUTE.az.day); sea.visible = !!ROUTE.sea; st.exposure = t.exp; plants.userData.plant(P); bakeShadow(renderer, plants.userData.trees(), quality); gallery.load(e, resolve); reflect(); boards.set(creatures, resolve); flies.visible = t.night > 0 && e.scene !== 'desert'; birds.visible = !t.night; Object.assign(st, { s: START, v: 0, intro: 1, roll: 0, steer: 0, board: -1, shot: null, aim: 0, hold: false }); },
+    stop() { gallery.clear(); boards.clear(); },
     pickBoard(ndc, camera) { ray.setFromCamera(ndc, camera); return boards.pick(ray); },
-    jump(k) { st.s = { road: START, tunnel: T0 - 45, end: END }[k]; st.v = 0; st.intro = 0; },
-    pick(ndc, camera) { if (!frames.length) return -1; ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(frames.map(f => f.pic))[0]; return h && h.distance < 60 ? h.object.userData.i : -1; },
+    jump(k) { st.s = { road: START, tunnel: T0 - 45, end: END }[k]; st.v = 0; st.intro = 0; st.aim = 0; },
+    pick(ndc, camera) { if (!gallery.count()) return -1; ray.setFromCamera(ndc, camera); return gallery.pick(ray); },
     inTunnel: () => st.s > T0 && st.s < T1,
     update(dt, t, camera, input, calm) {
       U.uTime.value = t; if (calm) st.intro = 0; else if (st.intro > 0) st.intro = Math.max(0, st.intro - dt / 7 * (input.throttle > 0 ? 4 : 1));
-      const inT = st.s > T0 - 30 && st.s < T1 - 10 && frames.length, max = inT ? 11 : 31; let th = st.intro > .02 ? 0 : input.throttle;
+      const pics = gallery.count(), inT = st.s > T0 - 30 && st.s < T1 - 10 && pics, look = inT ? gallery.focus(st.s) : null; st.shot = look && look.i; const max = !inT ? 31 : look && look.d > 5 && look.d < 19 ? 4.6 : 11; // slows by itself in front of every photo
+      let th = st.intro > .02 ? 0 : input.throttle;
       if (th > 0) st.v += dt * 9 * th * Math.max(0, 1 - st.v / max); if (th < 0) st.v += dt * 16 * th; st.v += input.kick * .9; input.kick = 0;
       if (st.v > max) st.v += (max - st.v) * (1 - Math.exp(-dt * 1.3)); st.v -= st.v * dt * (th > 0 ? .02 : .32); st.v = Math.min(36, Math.max(-7, st.v)); if (st.hold) st.v *= Math.exp(-dt * 2.4); if (th === 0 && Math.abs(st.v) < .15) st.v = 0;
       if (st.s > END - 60 && st.v > 0) st.v = Math.min(st.v, Math.max(0, (END - st.s) * .5)); st.s = Math.min(END, Math.max(START - 60, st.s + st.v * dt));
-      at(st.s, o); at(st.s + 16, a); const curve = o.tx * a.tz - o.tz * a.tx, u = 1.75 - (frames.length ? 2 : 0) * ease(Math.min(1, Math.max(0, Math.min((st.s - T0 + 40) / 60, (T1 + 50 - st.s) / 60))));
+      at(st.s, o); at(st.s + 16, a); const curve = o.tx * a.tz - o.tz * a.tx, u = 1.75 - (pics ? 2 : 0) * ease(Math.min(1, Math.max(0, Math.min((st.s - T0 + 40) / 60, (T1 + 50 - st.s) / 60))));
       st.roll += ((calm ? 0 : Math.max(-.22, Math.min(.22, curve * st.v * .034))) - st.roll) * (1 - Math.exp(-dt * 3)); const k = 1 - Math.exp(-dt * 6); st.lx += (input.lx - st.lx) * k; st.ly += (input.ly - st.ly) * k;
+      const aim = look && !calm ? look.side * Math.min(.5, Math.atan2(3, look.d) * (camera.aspect < 1 ? .85 : .55)) * ease(Math.min(1, (24 - Math.min(24, look.d)) / 9)) : 0; st.aim += (aim - st.aim) * (1 - Math.exp(-dt * 2.6)); // and the rider glances at it
       const bob = calm ? 0 : (Math.sin(t * 11) * .006 + Math.sin(t * 23) * .003) * Math.min(1, Math.abs(st.v) / 14);
       cam1.set(o.x - o.tz * u, o.y + 1.5 + bob, o.z + o.tx * u);
-      const yaw = Math.atan2(a.tz * .55 + o.tz * .45, a.tx * .55 + o.tx * .45) + st.lx * 1.25, pt = o.ty * .8 - .015 - st.ly * .5; look1.set(cam1.x + Math.cos(yaw) * 20, cam1.y + Math.tan(pt) * 20, cam1.z + Math.sin(yaw) * 20);
+      const yaw = Math.atan2(a.tz * .55 + o.tz * .45, a.tx * .55 + o.tx * .45) + st.lx * 1.25 + st.aim, pt = o.ty * .8 - .015 - st.ly * .5; look1.set(cam1.x + Math.cos(yaw) * 20, cam1.y + Math.tan(pt) * 20, cam1.z + Math.sin(yaw) * 20);
       if (st.intro > 0) { const e = ease(1 - st.intro), r = 1 - e, w = ROUTE.sea ? -45 : 260, sea = ROUTE.sea ? 300 * r : 0; cam0.set(cam1.x - o.tx * 330 * r + o.tz * w * r, 0, cam1.z - o.tz * 330 * r - o.tx * w * r); cam0.y = Math.max(cam1.y + (ROUTE.sea ? 230 : 640) * Math.pow(r, 1.7), hAt(cam0.x, cam0.z) + 1.4 + 40 * Math.min(1, r * 3)); look0.set(cam1.x + o.tx * (40 + 420 * r) + o.tz * sea, cam1.y + 10 * r, cam1.z + o.tz * (40 + 420 * r) - o.tx * sea); const q = Math.min(1, r * 2.2); camera.position.copy(cam0); look1.lerp(look0, ease(q)); } else camera.position.copy(cam1);
       camera.up.set(0, 1, 0); camera.lookAt(look1); camera.rotateZ(st.roll * -.62); camera.fov = (camera.aspect < 1 ? 74 : 58) + Math.max(0, st.v) * .22; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
       const inside = camera.position.y < o.y + 6 && st.s > T0 - 4 && st.s < T1 + 4; U.uHead.value = (U.uNight.value ? 5.5 : inside ? 2 : 0) * (st.intro > .3 ? 0 : 1); U.uHeadP.value.copy(camera.position); U.uHeadD.value.set(a.tx * .5 + o.tx * .5, o.ty - .055, a.tz * .5 + o.tz * .5).normalize();
@@ -95,7 +69,7 @@ export async function createRide(renderer, quality, base, step, kind, first, col
         bike.speed(Math.round(Math.abs(st.v) * 3.6), ((st.s - START + 60) / 1000).toFixed(1), t);
       }
       st.board = boards.update(st.s);
-      frames.forEach(f => near(f, Math.abs(f.s - st.s) < 170));
+      gallery.update(st.s);
       for (let i = 0; i < 16; i++) { const w = t * .16 + i * .23, r = 46 + (i % 5) * 9; bm.position.set(o.x + o.tz * 120 + o.tx * 190 + Math.cos(w) * r, o.y + 55 + (i % 4) * 5 + Math.sin(w * 2) * 5, o.z - o.tx * 120 + o.tz * 190 + Math.sin(w) * r); bm.rotation.set(0, -w, .3); bm.scale.setScalar(.8); bm.updateMatrix(); birds.setMatrixAt(i, bm.matrix); } birds.instanceMatrix.needsUpdate = true;
       flies.material.uniforms.y.value = o.y; land.userData.update(camera); if (sea.visible) sea.position.set(camera.position.x, 0, camera.position.z); plants.userData.update(camera);
     }

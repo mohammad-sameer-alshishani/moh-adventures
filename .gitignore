@@ -4,3 +4,6 @@ dist
 *.local
 preview
 .claude
+android/private
+android/out
+shots
