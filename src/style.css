@@ -69,3 +69,4 @@ dialog { border:0; color:var(--ink); background:var(--panel); max-width:none; ma
 .nav .add { background:var(--sun); color:var(--sunink); font-weight:600; padding-inline:16px; border-radius:12px; } .nav .add:hover { background:#ffc868; color:var(--sunink); }
 @media (max-height:480px) { .studio { padding-top:8px; } .studio > header { margin-bottom:0; } .studio h2 { font-size:28px; } .body { padding-top:14px; } .body form footer { position:static; } .drop { padding:20px 16px; } }
 .gp { display:grid; gap:12px; justify-items:start; } .gp ol { padding-inline-start:22px; display:grid; gap:6px; } .where2 { display:grid; gap:14px; justify-items:start; margin-bottom:10px; }
+.gp a.go { text-decoration:none; display:inline-grid; place-items:center; } .gp .ok { color:var(--sun); font-weight:600; }

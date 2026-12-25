@@ -1,6 +1,10 @@
 // The site as a phone app: installing it, and photos that arrive through the share menu.
 let ask = null; const heard = new Set(), tell = () => heard.forEach(f => f());
 export const installed = () => matchMedia('(display-mode: standalone)').matches;
+// Android phones often open links in another browser; installing is most dependable from Chrome itself.
+export const otherBrowser = () => { const u = navigator.userAgent; return /android/i.test(u) && (/SamsungBrowser|EdgA|OPR|Firefox|; wv\)/.test(u) || !/Chrome\//.test(u)); };
+export const chromeLink = () => `intent://${location.host}${location.pathname}?add=1#Intent;scheme=${location.protocol.slice(0, -1)};package=com.android.chrome;end`;
+export const wantsAdd = () => { const q = new URLSearchParams(location.search); if (!q.has('add')) return false; history.replaceState(null, '', location.pathname + location.hash); return true; };
 export const canInstall = () => !!ask;
 export const onInstall = f => { heard.add(f); return () => heard.delete(f); };
 export async function install() { const a = ask; if (!a) return false; ask = null; await a.prompt(); const { outcome } = await a.userChoice; tell(); return outcome === 'accepted'; }

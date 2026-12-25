@@ -9,7 +9,7 @@ import { createRide } from './world/ride.js';
 import { UI } from './ui/ui.js';
 import { store, loadEntries, resolveMedia } from './ui/store.js';
 import { lines } from './ui/track.js';
-import { startApp, takeShared } from './ui/app.js';
+import { startApp, takeShared, wantsAdd } from './ui/app.js';
 import '@fontsource/rakkas/arabic-400.css'; import '@fontsource/rakkas/latin-400.css';
 import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'; import '@fontsource/ibm-plex-sans-arabic/latin-400.css'; import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'; import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 import './style.css';
@@ -36,7 +36,7 @@ addEventListener('resize', size);
 async function start() {
   let n = 0; const step = () => ui.progress(++n / 11); size();
   await loadEntries(BASE); step(); earth = await createEarth(renderer, BASE, step); earth.setPins(store.entries.filter(e => e.lat != null)); rp.scene = earth.scene; step();
-  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); const got = await takeShared(); if (got) return ui.shared(got); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
+  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); const got = await takeShared(); if (got) return ui.shared(got); if (wantsAdd()) return ui.studio(); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
 }
 const rideReady = road => ride ? ride.route(road) : (rideReady.p ??= createRide(renderer, quality, BASE, () => {}, store.bike, road, store.colour).then(r => ride = r).catch(e => { rideReady.p = null; throw e; }));
 
