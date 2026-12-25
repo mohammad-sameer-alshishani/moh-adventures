@@ -9,6 +9,7 @@ import { createRide } from './world/ride.js';
 import { UI } from './ui/ui.js';
 import { store, loadEntries, resolveMedia } from './ui/store.js';
 import { lines } from './ui/track.js';
+import { startApp, takeShared } from './ui/app.js';
 import '@fontsource/rakkas/arabic-400.css'; import '@fontsource/rakkas/latin-400.css';
 import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'; import '@fontsource/ibm-plex-sans-arabic/latin-400.css'; import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'; import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 import './style.css';
@@ -35,7 +36,7 @@ addEventListener('resize', size);
 async function start() {
   let n = 0; const step = () => ui.progress(++n / 11); size();
   await loadEntries(BASE); step(); earth = await createEarth(renderer, BASE, step); earth.setPins(store.entries.filter(e => e.lat != null)); rp.scene = earth.scene; step();
-  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
+  await document.fonts.load('48px Rakkas', 'مغامرات').catch(() => {}); ui.ready(); loop(); const got = await takeShared(); if (got) return ui.shared(got); const e = fromHash(); if (e) { await wait(calm ? 0 : 900); go(e, false); }
 }
 const rideReady = road => ride ? ride.route(road) : (rideReady.p ??= createRide(renderer, quality, BASE, () => {}, store.bike, road, store.colour).then(r => ride = r).catch(e => { rideReady.p = null; throw e; }));
 
@@ -75,5 +76,5 @@ function frame() {
   if (++warm > 50) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], low = Math.min(maxDpr, .9); times.length = 0; if (f > .025 && dpr > low) { dpr = Math.max(low, dpr * .86); resized = true; } else if (f < .0125 && dpr < maxDpr && ups < 3) { ups++; dpr = Math.min(maxDpr, dpr * 1.12); resized = true; } } }
 }
 const loop = () => renderer.setAnimationLoop(frame);
-start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });
+startApp(BASE); start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });
 if (import.meta.env.DEV) window.__moh = { go, home, ui, store, get ride() { return ride; }, get earth() { return earth; }, camera, renderer, get dpr() { return dpr; }, frame, grade, shot(w, h) { const o = dpr; dpr = 1; camera.aspect = w / h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h); ride.update(0.0001, T, camera, input, calm); composer.render(0); const u = canvas.toDataURL('image/webp', .9); dpr = o; size(); return u; } };

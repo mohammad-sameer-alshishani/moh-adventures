@@ -14,6 +14,7 @@ npm run dev
 من الموقع نفسه: زر **ضيف صور**، وثلاث خطوات: الصور، القصة، المكان. بدون ربط بتنحفظ على جهازك وبهالمتصفح بس. عشان تنشرها للكل اربط مشروعك مرة وحدة بمفتاح GitHub (Fine-grained token، على هالمشروع بس، Contents: Read and write).
 
 - البيانات في `public/content/entries.json`
+- من موبايل أندرويد: ثبّت الموقع كتطبيق، وبعدها شارك الصور من Google Photos لـ Moh Adventures (`public/sw.js` بيستقبلها، و`src/ui/app.js` بيفتحها بصفحة الإضافة)
 - الصور والفيديوهات في `public/media/`
 - كل حفظ بيعمل commit، والموقع بيتحدث لحاله على GitHub Pages.
 

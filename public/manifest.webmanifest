@@ -1,0 +1,10 @@
+{
+  "name": "Moh Adventures", "short_name": "Moh Adventures", "description": "عالم 3D لرحلات وكائنات وذكريات Moh.",
+  "lang": "ar", "dir": "rtl", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#02040a", "theme_color": "#04060c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": { "action": "./share", "method": "POST", "enctype": "multipart/form-data", "params": { "files": [{ "name": "files", "accept": ["image/*", "video/*"] }] } }
+}

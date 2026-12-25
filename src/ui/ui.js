@@ -90,5 +90,13 @@ export class UI {
     d = this.dialog('view', 'عارض الصور', stage, h('footer', {}, list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي قبلها', onclick: () => show(i - 1) }, icon('back')), cap, mine && this.owner() && h('button', { class: 'pill', onclick: () => { d.close(); this.studio(mine.type, mine); } }, icon('plus'), 'ضيف صور'), list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي بعدها', onclick: () => show(i + 1) }, icon('next'))), this.closeB(() => d));
     d.addEventListener('keydown', e => { if (e.target.matches('video')) return; if (e.key === 'ArrowLeft') show(i + 1); if (e.key === 'ArrowRight') show(i - 1); }); show(i);
   }
-  async studio(type, edit) { this.setCruise(false); try { (await import('./studio.js')).openStudio(this, type, edit); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
+  // Photos that came from the phone's share menu: a new entry, or one that is already there.
+  shared(files) {
+    if (!files.length) return this.toast('ما وصلت ولا صورة. جرب شاركها مرة ثانية.', true); const own = store.entries.filter(e => !e.sample); if (!own.length) return this.studio('ride', null, files);
+    let d; const to = e => { d.close(); this.studio(e?.type || 'ride', e, files); }, n = files.length;
+    d = this.dialog('drawer', 'لوين هالصور؟', h('header', {}, h('h2', {}, 'لوين هالصور؟'), this.closeB(() => d)), h('div', { class: 'where2' }, h('p', {}, n === 1 ? 'وصل ملف واحد.' : n === 2 ? 'وصل ملفين.' : n < 11 ? `وصلت ${n} ملفات.` : `وصل ${n} ملف.`), h('button', { class: 'go', onclick: () => to(null) }, 'ضيفها جديدة'), h('p', {}, 'أو حطها على وحدة موجودة:')),
+      h('ul', { class: 'rows' }, own.map(e => h('li', {}, h('button', { onclick: () => to(e) }, this.thumb(e), h('span', {}, h('b', {}, e.title), h('small', {}, [TYPES[e.type], day(e.date)].filter(Boolean).join('، '))))))));
+    d.dataset.keep = 1;
+  }
+  async studio(type, edit, files) { this.setCruise(false); try { (await import('./studio.js')).openStudio(this, type, edit, files); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
 }

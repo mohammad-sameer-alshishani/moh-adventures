@@ -4,12 +4,13 @@ import { readGpx, shorten, drawing, stats, farthest } from './track.js';
 import { canRecord, record, audioFile, clock } from './voice.js';
 import { saved, remember, forget, guessRepo, check, publish, filesOf } from './github.js';
 import { putDraft, dropDraft } from './drafts.js';
+import { installed, canInstall, install, onInstall } from './app.js';
 const RD = { pass: 'ممر جبلي', canyon: 'وادي ضيق', cliff: 'حافة الجبل', coast: 'ساحل البحر' }, SC = { mountain: 'جبال', desert: 'صحراء', forest: 'غابة' }, TM = { sunrise: 'شروق', day: 'نهار', sunset: 'غروب', night: 'ليل' };
 let n = 0; const field = (label, el, hint) => { el.id = 'f' + ++n; const err = h('em', { role: 'alert' }), w = h('div', { class: 'field' }, h('label', { for: el.id }, label), el, hint && h('small', { id: el.id + 'h' }, hint), err); if (hint) el.setAttribute('aria-describedby', el.id + 'h'); w.err = t => { err.textContent = t || ''; el.toggleAttribute('aria-invalid', !!t); if (t) el.focus(); }; el.addEventListener('input', () => w.err('')); return w; };
 const pick = (name, label, opts, val, on) => h('fieldset', { class: 'pick' }, h('legend', {}, label), Object.entries(opts).map(([k, t]) => h('label', {}, h('input', { type: 'radio', name, value: k, checked: k === val, onchange: () => on(k) }), h('span', {}, t))));
 const more = (label, ...kids) => h('details', { class: 'more' }, h('summary', {}, label), ...kids);
 
-export function openStudio(ui, type = 'ride', edit) {
+export function openStudio(ui, type = 'ride', edit, files) {
   const s = { road: edit?.road || 'pass', track: edit?.track || null, gpx: null, hide: '1', voice: edit?.voice ? { m: edit.voice } : null, rec: null, ride: edit?.ride || '', type: edit?.type || type, scene: edit?.scene || 'mountain', time: edit?.time || 'sunset', lat: edit?.lat ?? null, lng: edit?.lng ?? null, items: (edit?.media || []).map(m => ({ m })) }; let d, dirty = false, working = 0, saving = false;
   const tab = (k, on) => { [...tabs.children].forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); body.replaceChildren(on()); body.scrollTop = 0; };
   const views = { add: form, mine, link }, tabs = h('nav', { class: 'tabs', 'aria-label': 'أقسام الإضافة' }, [['add', edit ? 'تعديل' : 'ضيف جديد'], ['mine', 'اللي ضفته'], ['link', 'الربط مع GitHub']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => tab(k, views[k]) }, t))), body = h('div', { class: 'body' });
@@ -48,7 +49,7 @@ export function openStudio(ui, type = 'ride', edit) {
       note.replaceChildren(...[h('label', { class: 'chk' }, box, h('span', {}, 'خذ الموقع من الصورة')), s.gps && l.length > 1 && h('div', { class: 'locs', role: 'group', 'aria-label': 'من أي صورة؟' }, l.map((it, i) => h('button', { type: 'button', 'aria-pressed': String(near(it.gps, s.gps.gps)), 'aria-label': `موقع الصورة ${i + 1}`, onclick: () => use(it) }, h('img', { src: it.url, alt: '' })))), h('small', {}, s.gps ? 'حطينا العلامة على الكوكب. الموقع مقرّب لحوالي كيلومتر، والصورة بتنرفع بدون موقعها.' : 'الصورة فيها موقع التصوير. ما بنستخدمه إلا إذا اخترته.')].filter(Boolean));
     }
     async function add(files) {
-      for (const f of files) { working++; const li = h('li', { class: 'wait' }, h('span', { class: 'th' }), h('span', {}, `عم نجهز ${f.name}`)); list.append(li);
+      for (const f of files) { working++; sync(); const li = h('li', { class: 'wait' }, h('span', { class: 'th' }), h('span', {}, `عم نجهز ${f.name}`)); list.append(li);
         try { const vid = f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name), x = vid ? {} : await readExif(f), p = vid ? await processVideo(f) : await processImage(f); const it = { m: { kind: p.kind, w: p.w, h: p.h, caption: '' }, p, url: URL.createObjectURL(p.small), gps: x.lat != null ? [x.lat, x.lng] : null, seen: !vid }; s.items.push(it); mark(); if (x.date && !date.value) date.value = x.date;
         } catch (e) { errs.append(h('p', {}, `${f.name}: ${e.message}`)); } finally { working--; li.remove(); paint(); showLoc(); sync(); } }
     }
@@ -58,7 +59,7 @@ export function openStudio(ui, type = 'ride', edit) {
     const status = h('p', { class: 'status', role: 'status' }), saveB = h('button', { type: 'submit', class: 'go' }), tryB = h('button', { type: 'button', class: 'pill', onclick: () => { const r = build(); if (r) keep(r); } }, 'احفظها على جهازي بس'), nextB = h('button', { type: 'button', class: 'go', onclick: () => next() }), backB = h('button', { type: 'button', class: 'pill', onclick: () => go(at - 1) }, 'ارجع');
     let at = 0; const steps = h('ol', { class: 'steps' }, ['الصور', 'القصة', 'المكان'].map((x, i) => h('li', {}, h('button', { type: 'button', onclick: () => go(i) }, h('b', {}, String(i + 1)), x))));
     const say = x => { status.textContent = x || ''; status.classList.remove('bad'); };
-    function sync() { const on = !!saved(); nextB.hidden = at === 2; nextB.textContent = !at && !s.items.length ? 'كمّل بدون صور' : 'التالي'; backB.hidden = !at; saveB.hidden = at < 2 && !edit; saveB.className = at < 2 ? 'pill' : 'go'; saveB.textContent = on ? 'انشرها للكل' : 'احفظها وشوفها'; tryB.hidden = !on || at < 2; where.hidden = on || at < 2; }
+    function sync() { const on = !!saved(); nextB.hidden = at === 2; nextB.textContent = !at && !s.items.length && !working ? 'كمّل بدون صور' : 'التالي'; backB.hidden = !at; saveB.hidden = at < 2 && !edit; saveB.className = at < 2 ? 'pill' : 'go'; saveB.textContent = on ? 'انشرها للكل' : 'احفظها وشوفها'; tryB.hidden = !on || at < 2; where.hidden = on || at < 2; }
     function go(i) { at = i; pages.forEach((p, k) => { p.hidden = k !== i; }); [...steps.children].forEach((l, k) => { l.firstChild.setAttribute('aria-current', k === i ? 'step' : 'false'); l.classList.toggle('done', k < i); }); say(); sync(); body.scrollTop = 0; if (i === 2) showLoc(); }
     function next() { if (at === 1 && !title.value.trim()) return fT.err('اكتب اسم عشان نعرفها.'); go(at + 1); }
     const need = (i, w, x) => { if (at !== i) go(i); w.err(x); };
@@ -77,11 +78,18 @@ export function openStudio(ui, type = 'ride', edit) {
       saving = true; saveB.classList.add('load'); saveB.setAttribute('aria-disabled', 'true'); try { await publish(c, r.files, l => { const i = l.findIndex(x => x.id === r.entry.id); if (i < 0) l.unshift(r.entry); else l[i] = r.entry; return l; }, `${edit ? 'Update' : 'Add'} ${r.entry.type}: ${r.entry.title}`, t => { status.textContent = t; }); localPut(r.entry, r.files); await published(r.entry); dirty = false; saving = false; d.close(); ui.toast('انحفظت. بتظهر للكل خلال دقيقة أو ثنتين.'); }
       catch (x) { console.error(x); status.textContent = x.message; status.classList.add('bad'); } finally { saving = false; saveB.classList.remove('load'); saveB.removeAttribute('aria-disabled'); } } },
       steps);
+    // Google Photos: through the phone's own share menu, no Google account link needed
+    const gb = h('div', { class: 'gp' }), gp = more('صورك على Google Photos؟', gb), showG = () => {
+      const phone = /android/i.test(navigator.userAgent), ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1, share = h('ol', {}, ...['افتح الألبوم بتطبيق Google Photos.', 'علّم الصور اللي بدك ياها، واكبس مشاركة.', 'اختار Moh Adventures. إذا ما بينت، اكبس «المزيد».'].map(x => h('li', {}, x)));
+      gb.replaceChildren(...(ios ? [h('p', {}, 'الآيفون ما بيسمح للمواقع تطلع بقائمة المشاركة. احفظ الصور على جهازك من Google Photos، وبعدها اختارها من المربع فوق.')]
+        : installed() && phone ? [share] : phone ? [h('p', {}, 'ثبّت الموقع على موبايلك مرة وحدة، وبصير يطلع بقائمة المشاركة.'), canInstall() ? h('button', { type: 'button', class: 'pill', onclick: () => install().then(ok => ok && ui.toast('عم يتثبت. بتلاقيه مع تطبيقاتك.')) }, 'ثبّت التطبيق') : h('small', {}, 'من Chrome: افتح القائمة (⋮)، واختار «إضافة إلى الشاشة الرئيسية» ثم «تثبيت».'), h('p', {}, 'وبعدها:'), share]
+        : [h('p', {}, 'من موبايل أندرويد بتقدر تبعت الصور من الألبوم للموقع مباشرة. افتح هالصفحة على موبايلك وبتلاقي الخطوات.'), h('small', {}, 'على الكمبيوتر: نزّل الصور من Google Photos، وبعدها اختارها من المربع فوق.')]));
+    }; showG(); d.addEventListener('gone', onInstall(showG));
     const pages = [
-      h('div', { class: 'step' }, pick('type', 'شو بدك تضيف؟', TYPES, s.type, k => { s.type = k; vis(); }), drop, file, errs, list, more('عندك فيديو طويل على يوتيوب؟', fY)),
+      h('div', { class: 'step' }, pick('type', 'شو بدك تضيف؟', TYPES, s.type, k => { s.type = k; vis(); }), drop, file, errs, list, gp, more('عندك فيديو طويل على يوتيوب؟', fY)),
       h('div', { class: 'step' }, h('div', { class: 'two' }, fT, fP), fS, fD, fV),
       h('div', { class: 'step' }, note, fC, map, fR, world, trk)];
-    f.append(...pages, h('footer', {}, backB, nextB, saveB, tryB, where, status)); f.sync = sync; vis(); paint(); go(0); return cache = f;
+    f.append(...pages, h('footer', {}, backB, nextB, saveB, tryB, where, status)); f.sync = sync; vis(); paint(); go(0); if (files?.length) { const l = files; files = null; add(l); } return cache = f;
   }
   function localPut(e, files) { files.forEach(f => store.live.set(f.path, URL.createObjectURL(f.blob))); const i = store.entries.findIndex(x => x.id === e.id); if (i < 0) store.entries.unshift(e); else store.entries[i] = e; ui.cb.onEntries(); }
   async function published(e) { store.server.set(e.id, e); store.unsaved.delete(e.id); if (store.drafts.delete(e.id)) await dropDraft(e.id).catch(x => console.warn(x)); }
