@@ -1,7 +1,9 @@
-export const store = { entries: [], base: './', bike: 'gixxer', colour: 'black', live: new Map(), unsaved: new Set() };
+import { allDrafts } from './drafts.js';
+export const store = { drafts: new Map(), server: new Map(), entries: [], base: './', bike: 'gixxer', colour: 'black', live: new Map(), unsaved: new Set() };
 export async function loadEntries(base) {
   store.base = base; const r = await fetch(base + 'content/entries.json', { cache: 'no-cache' }); if (!r.ok) throw Error('entries ' + r.status);
-  const d = await r.json(); store.entries = d.entries || []; store.bike = d.bike || 'gixxer'; store.colour = d.bikeColour || 'black';
+  const d = await r.json(); store.entries = d.entries || []; store.bike = d.bike || 'gixxer'; store.colour = d.bikeColour || 'black'; store.entries.forEach(e => store.server.set(e.id, e));
+  try { for (const x of (await allDrafts()).sort((a, b) => a.at - b.at)) { x.files.forEach(f => store.live.set(f.path, URL.createObjectURL(f.blob))); store.drafts.set(x.id, x); store.unsaved.add(x.id); const i = store.entries.findIndex(e => e.id === x.id); if (i < 0) store.entries.unshift(x.entry); else store.entries[i] = x.entry; } } catch (e) { console.warn('drafts', e); }
   // The same ride always gets the same link. Saved rides use a small page of their own so WhatsApp can show a picture.
 }
 export const linkTo = e => new URL(import.meta.env.PROD ? `r/${e.id}/` : `#${e.id}`, new URL(store.base, location.href)).href;

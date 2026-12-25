@@ -11,7 +11,7 @@ npm run dev
 
 ## إضافة رحلة
 
-من الموقع نفسه: زر **ضيف**، وأول مرة بتربط مشروعك بمفتاح GitHub (Fine-grained token، على هالمشروع بس، Contents: Read and write).
+من الموقع نفسه: زر **ضيف صور**، وثلاث خطوات: الصور، القصة، المكان. بدون ربط بتنحفظ على جهازك وبهالمتصفح بس. عشان تنشرها للكل اربط مشروعك مرة وحدة بمفتاح GitHub (Fine-grained token، على هالمشروع بس، Contents: Read and write).
 
 - البيانات في `public/content/entries.json`
 - الصور والفيديوهات في `public/media/`

@@ -4,7 +4,7 @@ export const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)
 export const remember = (c, keep) => { forget(); (keep ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); };
 export const forget = () => { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); };
 export const guessRepo = () => { const m = location.hostname.match(/^([\w-]+)\.github\.io$/i), p = location.pathname.split('/').filter(Boolean)[0]; return m ? { owner: m[1], repo: p || `${m[1]}.github.io` } : { owner: '', repo: '' }; };
-const filesOf = e => [...(e.media || []).flatMap(m => [m.src, m.thumb]), e.voice?.src];
+export const filesOf = e => [...(e.media || []).flatMap(m => [m.src, m.thumb]), e.voice?.src];
 class GitError extends Error { constructor(s, m) { super(m); this.status = s; } }
 async function api(c, path, body, method = body ? 'POST' : 'GET') {
   let r; try { r = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body && JSON.stringify(body) }); } catch { throw new GitError(0, 'ما وصلنا لـ GitHub. تأكد من النت وجرب مرة ثانية.'); }

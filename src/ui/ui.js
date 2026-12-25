@@ -1,6 +1,7 @@
 import { store, linkTo, resolveMedia, TYPES, day, h, icon } from './store.js';
 import { START, T0, T1, END, ROUTE } from '../world/path.js';
-import { toggleSound, wind, sound } from './sound.js';
+import { setSound, wanted, wind, sound } from './sound.js';
+import { saved } from './github.js';
 import { drawing, lines, stats } from './track.js';
 const $ = id => document.getElementById(id);
 
@@ -9,16 +10,17 @@ export class UI {
     this.cb = cb; this.pinB = []; const root = $('ui');
     this.homeEl = h('main', { class: 'home' }, h('h1', { 'aria-label': 'Moh Adventures' }, 'Moh', h('br'), 'Adventures'), h('p', {}, 'رحلاتي على الدراجة، والكائنات اللي صادفتها، وقصص بحب أرجعلها.'),
       h('button', { class: 'go', onclick: () => { const e = store.entries.find(e => e.type !== 'creature'); e ? cb.open(e) : this.studio(); } }, 'انزل على الطريق'), h('small', {}, 'أو لف الكوكب واكبس على أي علامة'));
-    this.nav = h('nav', { class: 'nav', 'aria-label': 'الأقسام' }, ...[['ride', 'الرحلات'], ['creature', 'الكائنات'], ['memory', 'الذكريات']].map(([t, n]) => h('button', { onclick: () => this.list(t, n) }, n)), h('button', { class: 'add', onclick: () => this.studio() }, icon('plus'), 'ضيف'));
+    this.nav = h('nav', { class: 'nav', 'aria-label': 'الأقسام' }, ...[['ride', 'الرحلات'], ['creature', 'الكائنات'], ['memory', 'الذكريات']].map(([t, n]) => h('button', { onclick: () => this.list(t, n) }, n)), h('button', { class: 'add', onclick: () => this.studio() }, icon('plus'), 'ضيف صور'));
     this.pinsEl = h('div', { class: 'pins' });
     this.cap = h('p', { class: 'cap', 'aria-live': 'polite' }); this.spd = h('b', {}, '0'); this.end = h('div', { class: 'end' }); this.titleEl = h('div', { class: 'ttl' });
-    const gas = v => e => { e.preventDefault(); cb.gas(v); if (v) try { e.currentTarget.setPointerCapture(e.pointerId); } catch { } };
-    this.gasB = h('button', { class: 'gas', onpointerdown: gas(1), onpointerup: gas(0), onpointercancel: gas(0), onlostpointercapture: gas(0), oncontextmenu: e => e.preventDefault(), onkeydown: e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); cb.gas(1); } }, onkeyup: () => cb.gas(0), onblur: () => cb.gas(0) }, 'كبّس وامشي');
-    this.picsB = h('button', { class: 'pill', onclick: () => this.view(this.e.media, 0) }); this.chap = [['road', 'الطريق'], ['tunnel', 'النفق'], ['end', 'الإطلالة']].map(([k, n]) => h('button', { onclick: () => cb.jump(k) }, n));
-    const snd = h('button', { class: 'pill sq', 'aria-label': 'شغل صوت الريح', 'aria-pressed': 'false', onclick: () => { const on = toggleSound(); snd.replaceChildren(icon(on ? 'sound' : 'mute')); snd.setAttribute('aria-pressed', on); } }, icon('mute'));
+    // A short press keeps the bike going until the next press; holding works like a real throttle.
+    this.cruise = false; let t0 = 0, press = false; const down = () => { if (this.cruise) { this.setCruise(false); this.braking = true; cb.hold(true); return; } this.braking = false; cb.hold(false); press = true; t0 = performance.now(); cb.gas(1); }, up = () => { if (!press) return; press = false; if (performance.now() - t0 < 280) this.setCruise(true); else cb.gas(0); };
+    this.gasB = h('button', { class: 'gas', onpointerdown: e => { if (e.button) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { } down(); }, onpointerup: up, onpointercancel: up, onlostpointercapture: up, oncontextmenu: e => e.preventDefault(), onkeydown: e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); down(); } }, onkeyup: e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); up(); } }, onblur: up }, 'امشي');
+    this.picsB = h('button', { class: 'pill', onclick: () => this.e.media?.length ? this.view(this.e.media, 0) : this.studio(this.e.type, this.e) }); this.chap = [['road', 'الطريق'], ['tunnel', 'النفق'], ['end', 'الإطلالة']].map(([k, n]) => h('button', { onclick: () => cb.jump(k) }, n));
+    const snd = h('button', { class: 'pill sq', 'aria-label': 'شغل صوت الريح', 'aria-pressed': 'false', onclick: () => { setSound(!sound.on); paintS(); } }, icon('mute')), paintS = () => { snd.replaceChildren(icon(sound.on ? 'sound' : 'mute')); snd.setAttribute('aria-pressed', sound.on); }; if (wanted()) addEventListener('pointerup', e => { if (!sound.on && !snd.contains(e.target)) { setSound(true); paintS(); } }, { once: true });
     this.au = new Audio(); this.au.preload = 'auto'; this.voB = h('button', { class: 'pill sq vo', onclick: () => this.talk(this.au.paused) }); for (const k of ['play', 'pause', 'ended']) this.au.addEventListener(k, () => this.voIcon()); this.au.addEventListener('error', () => { if (this.e?.voice && this.au.getAttribute('src')) this.voB.hidden = true; });
     this.mapEl = h('div', { class: 'mini' }); this.hudEl = h('section', { class: 'hud', 'aria-label': 'الرحلة' }, h('div', { class: 'top' }, h('button', { class: 'pill', onclick: () => cb.home() }, icon('back'), 'الكوكب'), this.titleEl), h('div', { class: 'tools' }, this.voB, this.picsB, h('button', { class: 'pill sq', 'aria-label': 'ابعت رابط الرحلة', onclick: () => this.share(this.e) }, icon('share')), snd), this.mapEl, this.cap, h('div', { class: 'dash' }, h('div', { class: 'spd', 'aria-hidden': 'true' }, this.spd, h('span', {}, 'كم/س')), this.gasB), h('nav', { class: 'chap', 'aria-label': 'محطات الرحلة' }, this.chap), this.end);
-    this.spot = h('button', { class: 'spot', onclick: () => { const e = this.seen; if (e) { cb.hold(true); this.creature(e); } } }); this.hudEl.append(this.spot); this.hudEl.hidden = true; this.tip = h('p', { class: 'tip' }, matchMedia('(pointer: coarse)').matches ? 'اسحب الشاشة عشان تتفرج حواليك' : 'لف بالماوس أو اضغط ↑ عشان تمشي، واسحب عشان تتفرج حواليك');
+    this.spot = h('button', { class: 'spot', onclick: () => { const e = this.seen; if (e) { cb.hold(true); this.creature(e); } } }); this.hudEl.append(this.spot); this.hudEl.hidden = true; this.tip = h('p', { class: 'tip' }, matchMedia('(pointer: coarse)').matches ? 'اكبس «امشي» مرة وبتضل ماشي، واسحب الشاشة عشان تتفرج حواليك' : 'اكبس «امشي» مرة وبتضل ماشي، واسحب بالماوس عشان تتفرج حواليك');
     this.toastEl = h('div', { class: 'toast', role: 'status' }); this.busy = h('div', { class: 'busy', role: 'status', hidden: true }, 'عم نبني المكان'); this.hudEl.append(this.tip);
     root.append(this.pinsEl, this.homeEl, this.nav, this.hudEl, this.busy, this.toastEl); this.homeEl.inert = this.nav.inert = true;
   }
@@ -28,12 +30,14 @@ export class UI {
   wait(on) { this.busy.hidden = !on; }
   toast(t, bad) { this.toastEl.textContent = t; this.toastEl.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(this.tt); this.tt = setTimeout(() => this.toastEl.classList.remove('show'), 6000); }
   async share(e) {
-    if (store.unsaved.has(e.id)) return this.toast('احفظها على GitHub أول، وبعدها بصير إلها رابط.'); const url = linkTo(e);
+    if (store.unsaved.has(e.id)) return this.toast('هاي محفوظة على جهازك بس. انشرها أول، وبعدها بصير إلها رابط.'); const url = linkTo(e);
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: e.title, url }); return; } catch (x) { if (x.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); this.toast('انتسخ الرابط. الصقه وين ما بدك.'); } catch { this.toast(url); }
   }
   voIcon() { const on = !this.au.paused && !this.au.ended; sound.talking = on; this.voB.replaceChildren(icon(on ? 'pause' : 'mic')); this.voB.setAttribute('aria-label', on ? 'وقف صوت القصة' : 'اسمع القصة بصوت صاحبها'); this.voB.classList.toggle('on', on); }
   talk(on) { this.waits = false; this.held = false; if (!on) return this.au.pause(); if (this.au.ended) this.au.currentTime = 0; this.au.play().catch(e => { if (e.name === 'NotAllowedError') { this.voB.classList.add('ask'); addEventListener('pointerup', () => { if (this.au.paused && !this.hudEl.hidden) this.au.play().then(() => this.voB.classList.remove('ask')).catch(() => {}); }, { once: true }); } }); }
+  setCruise(on) { this.cruise = on; this.gasB.textContent = on ? 'وقّف' : 'امشي'; this.gasB.classList.toggle('on', on); if (!on) this.cb.gas(0); }
+  owner() { return !!saved() || store.drafts.size > 0 || /^(localhost|127\.0\.0\.1)$/.test(location.hostname); }
   modal() { return !!document.querySelector('dialog[open]'); }
   dialog(cls, label, ...kids) {
     const d = h('dialog', { class: cls, 'aria-label': label }, ...kids); d.addEventListener('close', () => { d.dispatchEvent(new Event('gone')); d.remove(); }); d.addEventListener('pointerdown', e => { d.hit = e.target === d; }); d.addEventListener('click', e => { if (e.target === d && d.hit && !d.dataset.keep) d.close(); });
@@ -43,27 +47,27 @@ export class UI {
 
   pins(ps) {
     const list = store.entries.filter(e => e.lat != null); if (this.pinB.length !== ps.length || this.pinB.some((b, i) => b.e !== list[i])) { this.pinB = list.map(e => { const b = h('button', { class: 'pin ' + e.type, onclick: () => this.cb.open(e) }, e.title); b.e = e; return b; }); this.pinsEl.replaceChildren(...this.pinB); this.pinW = this.pinB.map(b => b.offsetWidth); }
-    const used = []; ps.forEach((p, i) => { const b = this.pinB[i], w = this.pinW[i]; let y = p.y - 34; const x = Math.min(innerWidth - w / 2 - 8, Math.max(w / 2 + 8, p.x)); if (p.front) { for (let k = 0, hit; k < 8; k++) { hit = used.find(u => Math.abs(u[0] - x) < (u[2] + w) / 2 + 4 && Math.abs(u[1] - y) < 46); if (!hit) break; y = hit[1] - 48; } used.push([x, y, w]); } b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; if (b.on !== p.front) { b.on = p.front; b.classList.toggle('on', p.front); b.inert = !p.front; } });
+    const used = [], TOP = 100; ps.forEach((p, i) => { const b = this.pinB[i], w = this.pinW[i]; let y = Math.max(TOP, p.y - 34), dir = -1; const x = Math.min(innerWidth - w / 2 - 8, Math.max(w / 2 + 8, p.x)); if (p.front) { for (let k = 0, hit; k < 14; k++) { hit = used.find(u => Math.abs(u[0] - x) < (u[2] + w) / 2 + 4 && Math.abs(u[1] - y) < 46); if (!hit) break; y = hit[1] + dir * 48; if (y < TOP) { dir = 1; y = hit[1] + 48; } } used.push([x, y, w]); } b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; if (b.on !== p.front) { b.on = p.front; b.classList.toggle('on', p.front); b.inert = !p.front; } });
   }
   enter(e) { this.quiet(); document.body.classList.remove('in'); this.homeEl.inert = this.nav.inert = true; this.hudEl.hidden = true; this.pinsEl.hidden = true; this.end.replaceChildren(); this.end.classList.remove('on'); }
   riding(e) {
     this.e = e; this.seen = null; this.spot.classList.remove('on'); this.spot.inert = true; this.lastCap = null; this.endOn = false; this.parts = (e.story || '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
-    this.titleEl.replaceChildren(h('h2', {}, e.title), h('p', {}, [e.place, day(e.date)].filter(Boolean).join('، '))); this.picsB.hidden = !e.media?.length; this.picsB.replaceChildren(icon('pics'), h('span', {}, 'الصور'), String(e.media?.length || ''));
+    this.titleEl.replaceChildren(h('h2', {}, e.title), h('p', {}, [e.place, day(e.date)].filter(Boolean).join('، '))); { const n = e.media?.length; this.picsB.hidden = !n && !this.owner(); this.picsB.classList.toggle('want', !n); this.picsB.replaceChildren(icon(n ? 'pics' : 'plus'), h('span', {}, n ? 'الصور' : 'ضيف صور'), n ? String(n) : ''); }
     this.voB.hidden = !e.voice; this.voB.classList.remove('ask'); this.waits = !!e.voice; this.held = false; if (e.voice) { this.au.src = resolveMedia(e.voice).src; this.voIcon(); }
     this.map = lines(e.track).length ? drawing(e.track) : null; this.mapEl.hidden = !this.map; if (this.map) this.mapEl.replaceChildren(this.map.svg, h('span', {}, stats(e.track))); sound.sea = !!ROUTE.sea;
     this.hudEl.hidden = false; this.tip.classList.remove('gone'); this.cap.textContent = ''; this.cap.className = 'cap'; this.gasB.focus({ preventScroll: true, focusVisible: false });
   }
-  quiet() { this.waits = this.held = false; this.au.pause(); this.au.removeAttribute('src'); }
+  quiet() { this.setCruise(false); this.braking = false; this.waits = this.held = false; this.au.pause(); this.au.removeAttribute('src'); }
   leave() { this.quiet(); this.hudEl.hidden = true; wind(0, false); this.wq = 0; }
   home() { document.body.classList.add('in'); this.homeEl.inert = this.nav.inert = false; this.pinsEl.hidden = false; this.homeEl.querySelector('.go').focus({ preventScroll: true, focusVisible: false }); }
   hud(st, tun) {
-    if (this.hudEl.hidden) return; const v = Math.round(Math.abs(st.v) * 3.6); if (v !== this.vv) this.spd.textContent = this.vv = v; wind(st.v, tun); if (st.v > 5) this.tip.classList.add('gone'); this.map?.at((st.s - START) / (END - START));
+    if (this.hudEl.hidden) return; const v = Math.round(Math.abs(st.v) * 3.6); if (v !== this.vv) this.spd.textContent = this.vv = v; wind(st.v, tun); if (this.braking && Math.abs(st.v) < .3) { this.braking = false; this.cb.hold(false); } if (st.v > 5) this.tip.classList.add('gone'); this.map?.at((st.s - START) / (END - START));
     const over = this.modal(); if (this.waits && st.v > 1 && !over) this.talk(true); if (over && !this.au.paused) { this.au.pause(); this.held = true; } else if (!over && this.held) this.talk(true);
     const see = this.cb.board(st.board); if (see !== this.seen) { this.seen = see; this.spot.inert = !see; this.spot.classList.toggle('on', !!see); if (see) this.spot.replaceChildren(h('small', {}, 'هون شفت'), h('b', {}, see.title), h('span', {}, 'وقف وشوفه')); }
     const n = this.parts.length, a = START + 25, b = T0 - 60, i = n && st.s >= START && st.intro < .1 && st.s < b ? Math.min(n - 1, Math.max(0, Math.floor((st.s - a) / (b - a) * n))) : -1; const txt = i >= 0 ? this.parts[i] : '';
     if (txt !== this.lastCap) { this.lastCap = txt; this.cap.classList.remove('on'); clearTimeout(this.ct); this.ct = setTimeout(() => { this.cap.textContent = txt; if (txt) this.cap.classList.add('on'); }, this.cap.textContent ? 260 : 0); }
     const c = st.s < T0 - 50 ? 0 : st.s < T1 ? 1 : 2; if (c !== this.cc) { this.cc = c; this.chap.forEach((b, j) => b.setAttribute('aria-current', j === c)); }
-    const end = st.s > END - 14; if (end !== this.endOn) { this.endOn = end; this.end.classList.toggle('on', end); this.end.inert = !end; if (end) { const l = store.entries.filter(e => e.type !== 'creature'), nx = l[(l.indexOf(this.e) + 1) % l.length]; this.end.replaceChildren(h('h3', {}, 'وصلت'), h('div', {}, nx && nx !== this.e && h('button', { class: 'go', onclick: () => this.cb.open(nx) }, `كمّل على ${nx.title}`), h('button', { class: 'pill', onclick: () => this.cb.jump('road') }, 'عيد الطريق'))); } }
+    const end = st.s > END - 14; if (end !== this.endOn) { this.endOn = end; this.end.classList.toggle('on', end); this.end.inert = !end; if (end) { this.setCruise(false); const l = store.entries.filter(e => e.type !== 'creature'), nx = l[(l.indexOf(this.e) + 1) % l.length]; this.end.replaceChildren(h('h3', {}, 'وصلت'), h('div', {}, nx && nx !== this.e && h('button', { class: 'go', onclick: () => this.cb.open(nx) }, `كمّل على ${nx.title}`), h('button', { class: 'pill', onclick: () => this.cb.jump('road') }, 'عيد الطريق'))); } }
   }
 
   thumb(e) { const m = e.media?.find(m => m.thumb || m.kind === 'image'); if (!m) return h('span', { class: 'th ' + (e.scene || '') + ' ' + (e.time || '') }); const r = resolveMedia(m); return h('img', { class: 'th', src: r.thumb || r.src, alt: '', loading: 'lazy' }); }
@@ -81,10 +85,10 @@ export class UI {
   }
   yt(m) { const box = h('div', { class: 'yt' }, h('button', { onclick: () => { box.replaceChildren(h('iframe', { src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(m.id)}?autoplay=1&rel=0`, allow: 'autoplay; fullscreen; encrypted-media', allowfullscreen: true, title: m.caption || 'فيديو يوتيوب', referrerpolicy: 'strict-origin-when-cross-origin' })); } }, icon('play'), 'شغّل الفيديو من يوتيوب')); return box; }
   view(list, i) {
-    if (!list?.length) return; const stage = h('div', { class: 'stage' }), cap = h('p', { 'aria-live': 'polite' }); let d;
+    if (!list?.length) return; const mine = store.entries.find(e => e.media === list), stage = h('div', { class: 'stage' }), cap = h('p', { 'aria-live': 'polite' }); let d;
     const show = k => { i = (k + list.length) % list.length; const m = list[i], r = resolveMedia(m); stage.replaceChildren(m.kind === 'video' ? h('video', { src: r.src, poster: r.thumb, controls: true, autoplay: true, playsInline: true }) : m.kind === 'youtube' ? this.yt(m) : h('img', { src: r.src, alt: m.caption || `صورة ${i + 1}` })); cap.textContent = [list.length > 1 && `${i + 1} من ${list.length}`, m.caption].filter(Boolean).join('، '); };
-    d = this.dialog('view', 'عارض الصور', stage, h('footer', {}, list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي قبلها', onclick: () => show(i - 1) }, icon('back')), cap, list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي بعدها', onclick: () => show(i + 1) }, icon('next'))), this.closeB(() => d));
+    d = this.dialog('view', 'عارض الصور', stage, h('footer', {}, list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي قبلها', onclick: () => show(i - 1) }, icon('back')), cap, mine && this.owner() && h('button', { class: 'pill', onclick: () => { d.close(); this.studio(mine.type, mine); } }, icon('plus'), 'ضيف صور'), list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي بعدها', onclick: () => show(i + 1) }, icon('next'))), this.closeB(() => d));
     d.addEventListener('keydown', e => { if (e.target.matches('video')) return; if (e.key === 'ArrowLeft') show(i + 1); if (e.key === 'ArrowRight') show(i - 1); }); show(i);
   }
-  async studio(type) { try { (await import('./studio.js')).openStudio(this, type); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
+  async studio(type, edit) { this.setCruise(false); try { (await import('./studio.js')).openStudio(this, type, edit); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
 }

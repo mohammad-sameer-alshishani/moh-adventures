@@ -65,14 +65,14 @@ const held = new Set(); const gas = () => { input.throttle = (held.has('u') ? 1 
 addEventListener('keydown', e => { if (ui.modal() || mode !== 'ride' || e.target.closest?.('input,textarea,select')) return; const k = MAP[e.code]; if (k) { e.preventDefault(); held.add(k); gas(); } if (e.key === 'Escape') home(); });
 addEventListener('keyup', e => { if (MAP[e.code] && held.delete(MAP[e.code])) gas(); }); addEventListener('blur', () => { held.clear(); gas(); });
 
-const clock = new THREE.Clock(); let T = 0, warm = 0, ups = 0; const times = [];
+const clock = new THREE.Clock(); let resized = false, T = 0, warm = 0, ups = 0; const times = [];
 function frame() {
-  const raw = clock.getDelta(), dt = Math.min(raw, .05); T += dt; if (document.hidden) return;
+  const raw = clock.getDelta(), dt = Math.min(raw, .05); T += dt; if (document.hidden) return; if (resized) { resized = false; size(); } // before drawing, or the screen flashes black
   white += (whiteTo - white) * (calm ? 1 : 1 - Math.exp(-dt * (whiteTo ? 6 : 2.4))); grade.uniforms.white.value = white < .004 ? 0 : white; grade.uniforms.t.value = calm ? 0 : T; grade.uniforms.sepia.value = sepia;
   if (mode === 'earth') { earth.update(dt, T, camera, !!down, calm); renderer.toneMappingExposure = 1; bloom.strength = .32; ui.pins(earth.pins().map(p => earth.project(p, camera, innerWidth, innerHeight))); }
-  else { if (!down && ride.st.v > 3) { input.lx *= Math.exp(-dt * 1.2); input.ly *= Math.exp(-dt * 1.2); } if (ui.modal()) input.throttle = 0; ride.update(dt, T, camera, input, calm); renderer.toneMappingExposure = ride.st.exposure; bloom.strength = .22; ui.hud(ride.st, ride.inTunnel()); }
+  else { if (!down && ride.st.v > 3) { input.lx *= Math.exp(-dt * 1.2); input.ly *= Math.exp(-dt * 1.2); } if (ui.modal()) input.throttle = 0; else if (ui.cruise) { if (held.has('d')) { ui.setCruise(false); input.throttle = -1; } else input.throttle = 1; } ride.update(dt, T, camera, input, calm); renderer.toneMappingExposure = ride.st.exposure; bloom.strength = .22; ui.hud(ride.st, ride.inTunnel()); }
   composer.render(dt);
-  if (++warm > 50) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], low = Math.min(maxDpr, .9); times.length = 0; if (f > .025 && dpr > low) { dpr = Math.max(low, dpr * .86); size(); } else if (f < .0125 && dpr < maxDpr && ups < 3) { ups++; dpr = Math.min(maxDpr, dpr * 1.12); size(); } } }
+  if (++warm > 50) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], low = Math.min(maxDpr, .9); times.length = 0; if (f > .025 && dpr > low) { dpr = Math.max(low, dpr * .86); resized = true; } else if (f < .0125 && dpr < maxDpr && ups < 3) { ups++; dpr = Math.min(maxDpr, dpr * 1.12); resized = true; } } }
 }
 const loop = () => renderer.setAnimationLoop(frame);
 start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });

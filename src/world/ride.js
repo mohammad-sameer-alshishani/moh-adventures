@@ -73,10 +73,10 @@ export async function createRide(renderer, quality, base, step, kind, first, col
     pick(ndc, camera) { if (!frames.length) return -1; ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(frames.map(f => f.pic))[0]; return h && h.distance < 60 ? h.object.userData.i : -1; },
     inTunnel: () => st.s > T0 && st.s < T1,
     update(dt, t, camera, input, calm) {
-      U.uTime.value = t; if (calm) st.intro = 0; else if (st.intro > 0) st.intro = Math.max(0, st.intro - dt / 7);
+      U.uTime.value = t; if (calm) st.intro = 0; else if (st.intro > 0) st.intro = Math.max(0, st.intro - dt / 7 * (input.throttle > 0 ? 4 : 1));
       const inT = st.s > T0 - 30 && st.s < T1 - 10 && frames.length, max = inT ? 11 : 31; let th = st.intro > .02 ? 0 : input.throttle;
       if (th > 0) st.v += dt * 9 * th * Math.max(0, 1 - st.v / max); if (th < 0) st.v += dt * 16 * th; st.v += input.kick * .9; input.kick = 0;
-      if (st.v > max) st.v += (max - st.v) * (1 - Math.exp(-dt * 1.3)); st.v -= st.v * dt * (th > 0 ? .02 : .32); st.v = Math.min(36, Math.max(-7, st.v)); if (st.hold) st.v *= Math.exp(-dt * 4); if (th === 0 && Math.abs(st.v) < .15) st.v = 0;
+      if (st.v > max) st.v += (max - st.v) * (1 - Math.exp(-dt * 1.3)); st.v -= st.v * dt * (th > 0 ? .02 : .32); st.v = Math.min(36, Math.max(-7, st.v)); if (st.hold) st.v *= Math.exp(-dt * 2.4); if (th === 0 && Math.abs(st.v) < .15) st.v = 0;
       if (st.s > END - 60 && st.v > 0) st.v = Math.min(st.v, Math.max(0, (END - st.s) * .5)); st.s = Math.min(END, Math.max(START - 60, st.s + st.v * dt));
       at(st.s, o); at(st.s + 16, a); const curve = o.tx * a.tz - o.tz * a.tx, u = 1.75 - (frames.length ? 2 : 0) * ease(Math.min(1, Math.max(0, Math.min((st.s - T0 + 40) / 60, (T1 + 50 - st.s) / 60))));
       st.roll += ((calm ? 0 : Math.max(-.22, Math.min(.22, curve * st.v * .034))) - st.roll) * (1 - Math.exp(-dt * 3)); const k = 1 - Math.exp(-dt * 6); st.lx += (input.lx - st.lx) * k; st.ly += (input.ly - st.ly) * k;
