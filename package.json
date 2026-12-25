@@ -1,0 +1,21 @@
+{
+  "name": "moh-adventures",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "bake": "node tools/bake.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
+    "@fontsource/rakkas": "^6.0.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "vite": "^8.4.6"
+  }
+}

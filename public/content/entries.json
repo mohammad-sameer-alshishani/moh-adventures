@@ -1,0 +1,235 @@
+{
+  "bike": "gixxer",
+  "bikeColour": "blue",
+  "entries": [
+    {
+      "id": "sample-coast",
+      "sample": true,
+      "type": "ride",
+      "title": "طريق البحر",
+      "place": "رحلة تجريبية",
+      "date": "",
+      "lat": 36.6,
+      "lng": 29.1,
+      "road": "coast",
+      "scene": "mountain",
+      "time": "sunset",
+      "story": "البحر على شمالك، والجبل على يمينك، والشمس عم تنزل قدامك.\n\nهاد واحد من أربع طرق بتختار منهم لكل رحلة: ممر جبلي، وادي ضيق، حافة جبل، وساحل بحر.\n\nوقف شوي عند النفق وتفرج على الموج تحتك.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/samples/coast-1.webp",
+          "thumb": "media/samples/coast-1.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/coast-2.webp",
+          "thumb": "media/samples/coast-2.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/coast-3.webp",
+          "thumb": "media/samples/coast-3.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        }
+      ]
+    },
+    {
+      "id": "sample-desert",
+      "sample": true,
+      "type": "ride",
+      "title": "طريق الصحراء",
+      "place": "رحلة تجريبية",
+      "date": "",
+      "lat": 29.6,
+      "lng": 35.4,
+      "scene": "desert",
+      "time": "sunset",
+      "story": "هاي رحلة تجريبية عشان تشوف كيف رح تطلع رحلاتك.\n\nالقصة بتطلعلك شوي شوي وأنت سايق، وكل فقرة بتكتبها بتصير محطة على الطريق.\n\nقدامك نفق بقلب الجبل، وصورك وفيديوهاتك معلقة على حيطانه.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/samples/canyon-2.webp",
+          "thumb": "media/samples/canyon-2.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/canyon-1.webp",
+          "thumb": "media/samples/canyon-1.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/canyon-3.webp",
+          "thumb": "media/samples/canyon-3.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/canyon-4.webp",
+          "thumb": "media/samples/canyon-4.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        }
+      ],
+      "road": "canyon"
+    },
+    {
+      "id": "sample-forest",
+      "sample": true,
+      "type": "ride",
+      "title": "درب الغابة",
+      "place": "رحلة تجريبية",
+      "date": "",
+      "lat": 46.5,
+      "lng": 10.5,
+      "scene": "forest",
+      "time": "sunrise",
+      "story": "نفس الطريق، بس بغابة ووقت الشروق.\n\nلكل رحلة بتختار المكان والوقت اللي بشبهها.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/samples/1-700.webp",
+          "thumb": "media/samples/1-700.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/1-1060.webp",
+          "thumb": "media/samples/1-1060.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/1-1250.webp",
+          "thumb": "media/samples/1-1250.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/1-1380.webp",
+          "thumb": "media/samples/1-1380.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        }
+      ],
+      "road": "pass"
+    },
+    {
+      "id": "sample-mountain",
+      "sample": true,
+      "type": "ride",
+      "title": "فوق الجبال",
+      "place": "رحلة تجريبية",
+      "date": "",
+      "lat": 42.7,
+      "lng": 44.6,
+      "scene": "mountain",
+      "time": "day",
+      "story": "جبال عالية ومنطقة مقطوعة، وما في غيرك على الطريق.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/samples/cliff-3.webp",
+          "thumb": "media/samples/cliff-3.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/cliff-2.webp",
+          "thumb": "media/samples/cliff-2.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/cliff-1.webp",
+          "thumb": "media/samples/cliff-1.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        }
+      ],
+      "road": "cliff"
+    },
+    {
+      "id": "sample-memory",
+      "sample": true,
+      "type": "memory",
+      "title": "ليلة قديمة",
+      "place": "ذكرى تجريبية",
+      "date": "",
+      "lat": 37.1,
+      "lng": 30.6,
+      "scene": "forest",
+      "time": "night",
+      "story": "الذكريات القديمة بتطلع بلون أفلام زمان.\n\nاكتب القصة زي ما بتحكيها لأصحابك.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/samples/3-700.webp",
+          "thumb": "media/samples/3-700.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/3-900.webp",
+          "thumb": "media/samples/3-900.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        },
+        {
+          "kind": "image",
+          "src": "media/samples/3-1300.webp",
+          "thumb": "media/samples/3-1300.webp",
+          "w": 1500,
+          "h": 1000,
+          "caption": "صورة تجريبية"
+        }
+      ],
+      "road": "pass"
+    },
+    {
+      "id": "sample-creature",
+      "sample": true,
+      "type": "creature",
+      "title": "كائن تجريبي",
+      "place": "طريق الصحراء",
+      "date": "",
+      "lat": null,
+      "lng": null,
+      "ride": "sample-desert",
+      "story": "هيك بتطلع الكائنات اللي بتصادفها: لوحة على جنب الطريق، بتوقف عندها وبتقرأ قصتها.\n\nصوّر أول واحد وضيفه، واختار الرحلة اللي شفته فيها.",
+      "media": []
+    }
+  ]
+}
