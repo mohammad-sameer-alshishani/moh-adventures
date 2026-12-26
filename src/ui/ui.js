@@ -31,7 +31,7 @@ export class UI {
   ready() { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); this.homeEl.inert = this.nav.inert = false; this.addB.hidden = !canEdit() || inApp; document.body.classList.add('in'); }
   fail(t) { $('load')?.classList.add('bad'); if ($('loadt')) $('loadt').textContent = t; }
   wait(on) { this.busy.hidden = !on; }
-  toast(t, bad) { const el = this.toastEl; el.textContent = t; clearTimeout(this.tt); if (el.showPopover) { el.popover = 'manual'; if (el.matches(':popover-open')) el.hidePopover(); el.className = 'toast'; el.showPopover(); el.offsetWidth; } el.className = 'toast show' + (bad ? ' bad' : ''); this.tt = setTimeout(() => { el.classList.remove('show'); this.tt = setTimeout(() => el.matches?.(':popover-open') && el.hidePopover(), 450); }, 6000); } // a popover, so it is seen above any open window
+  toast(t, bad) { const el = this.toastEl; el.textContent = t; clearTimeout(this.tt); const up = () => el.showPopover && el.matches(':popover-open'); if (el.showPopover) { el.popover = 'manual'; if (up()) el.hidePopover(); el.className = 'toast'; el.showPopover(); el.offsetWidth; } el.className = 'toast show' + (bad ? ' bad' : ''); this.tt = setTimeout(() => { el.classList.remove('show'); this.tt = setTimeout(() => up() && el.hidePopover(), 450); }, 6000); } // a popover, so it is seen above any open window
   async share(e) {
     if (store.unsaved.has(e.id)) return this.toast('هاي محفوظة على جهازك بس. انشرها أول، وبعدها بصير إلها رابط.'); const url = linkTo(e);
     if (inApp) return shareLink(e.title, url).catch(() => this.toast(url));

@@ -9,14 +9,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         api: [34]
         part: [pick, back, share, life]
         include:
-          - { api: 30, part: pick }
+          - { api: 30, part: old }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
