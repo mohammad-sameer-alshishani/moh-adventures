@@ -36,6 +36,8 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
   static final String HOST = "mohammad-sameer-alshishani.github.io", BASE = "/moh-adventures/", HOME = "https://" + HOST + BASE;
   static final String PHOTOS = "com.google.android.apps.photos";
+  static final String AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  static final int LIMIT = 45 * 1048576; // the biggest video that fits on GitHub
   static final int PICK = 1, FILE = 2, MIC = 3;
 
   FrameLayout root;
@@ -79,7 +81,7 @@ public class MainActivity extends Activity {
     s.setMediaPlaybackRequiresUserGesture(false);
     s.setAllowFileAccess(false);
     s.setTextZoom(100);
-    s.setUserAgentString(s.getUserAgentString() + " MohAdventuresApp/1");
+    s.setUserAgentString(s.getUserAgentString() + " MohAdventuresApp/2");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -108,6 +110,7 @@ public class MainActivity extends Activity {
       r.put("id", id);
       switch (m.getString("cmd")) {
         case "pick": pick(id, "google".equals(m.optString("from"))); return;
+        case "album": album(id, m.getString("link")); return;
         case "shared": r.put("files", list(shared)); shared.clear(); break;
         case "key.get": { String k = Vault.read(this); r.put("key", k == null ? JSONObject.NULL : k); break; }
         case "key.set": Vault.write(this, m.getString("key")); break;
@@ -126,6 +129,86 @@ public class MainActivity extends Activity {
       android.util.Log.w("moh", "message", e);
       try { say(new JSONObject().put("id", id).put("err", "صار خطأ بالتطبيق. جرب مرة ثانية.")); } catch (Exception x) { /* nothing left to tell */ }
     }
+  }
+
+  // ---- a shared Google Photos album ----
+  // Google's own addresses only, on every step of the way. Null when it leads somewhere else, such as the sign-in page.
+  static HttpURLConnection google(String u, boolean page) throws IOException {
+    for (int i = 0; i < 6; i++) {
+      URL x = new URL(u);
+      String h = x.getHost();
+      if (!"https".equals(x.getProtocol()) || !(page ? h.equals("photos.app.goo.gl") || h.equals("photos.google.com") : h.endsWith(".googleusercontent.com") || h.endsWith(".googlevideo.com"))) return null;
+      HttpURLConnection c = (HttpURLConnection) x.openConnection();
+      c.setInstanceFollowRedirects(false);
+      c.setConnectTimeout(15000);
+      c.setReadTimeout(30000);
+      c.setRequestProperty("User-Agent", AGENT);
+      int k = c.getResponseCode();
+      if (k < 300 || k > 399) return c;
+      String to = c.getHeaderField("Location");
+      c.disconnect();
+      if (to == null) return null;
+      u = new URL(x, to).toString();
+    }
+    return null;
+  }
+
+  // The page goes to the site as it is: the site knows how to read it, so a change at Google needs no new app.
+  void album(int id, String link) {
+    new Thread(() -> {
+      String why = "net", html = null;
+      try {
+        HttpURLConnection c = google(link, true);
+        if (c == null) why = "private";
+        else if (c.getResponseCode() == 200) html = new String(all(new Cap(c.getInputStream(), 24 * 1048576)), StandardCharsets.UTF_8);
+        else if (c.getResponseCode() == 404) why = "gone";
+      } catch (IOException e) { android.util.Log.w("moh", "album", e); }
+      final String w = why, t = html;
+      runOnUiThread(() -> { try { say(new JSONObject().put("id", id).put("why", w).put("html", t == null ? JSONObject.NULL : t)); } catch (Exception e) { android.util.Log.w("moh", "album", e); } });
+    }).start();
+  }
+
+  // One picture or video of an album.
+  static WebResourceResponse picture(String p) {
+    int code = 404;
+    try {
+      if (p.matches("pw/[\\w-]{20,600}=(w\\d{2,4}-h\\d{2,4}(-c)?|m\\d\\d|dv)")) {
+        String u = "https://lh3.googleusercontent.com/" + p;
+        if (p.endsWith("-c")) return new WebResourceResponse("image/jpeg", null, new Later(u));
+        HttpURLConnection c = google(u, false);
+        if (c != null && c.getResponseCode() == 200) {
+          if (c.getContentLength() <= LIMIT) { String t = c.getContentType(); return new WebResourceResponse(t == null ? "application/octet-stream" : t.split(";")[0].trim(), null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), new Cap(c.getInputStream(), LIMIT)); }
+          code = 413;
+        }
+        if (c != null) c.disconnect();
+      }
+    } catch (IOException e) { android.util.Log.w("moh", "picture", e); code = 502; }
+    return new WebResourceResponse("text/plain", "utf-8", code, "No", null, new ByteArrayInputStream(new byte[0]));
+  }
+
+  // Google does not always say how big a file is, so the reading itself stops at the limit.
+  static class Cap extends FilterInputStream {
+    long left;
+    Cap(InputStream in, long max) { super(in); left = max; }
+    int count(int n) throws IOException { if (n > 0 && (left -= n) < 0) throw new IOException("too big"); return n; }
+    @Override public int read() throws IOException { int b = super.read(); if (b >= 0) count(1); return b; }
+    @Override public int read(byte[] b, int o, int n) throws IOException { return count(super.read(b, o, n)); }
+    @Override public long skip(long n) throws IOException { long k = super.skip(n); count((int) Math.min(Integer.MAX_VALUE, k)); return k; }
+    @Override public boolean markSupported() { return false; }
+  }
+
+  // The small pictures of a long album open only when they are read, so they do not wait for each other in one line.
+  static class Later extends InputStream {
+    final String u;
+    InputStream in;
+    Later(String u) { this.u = u; }
+    InputStream in() throws IOException {
+      if (in == null) { HttpURLConnection c = google(u, false); if (c == null || c.getResponseCode() != 200) throw new IOException("picture"); in = c.getInputStream(); }
+      return in;
+    }
+    @Override public int read() throws IOException { return in().read(); }
+    @Override public int read(byte[] b, int o, int n) throws IOException { return in().read(b, o, n); }
+    @Override public void close() throws IOException { if (in != null) in.close(); }
   }
 
   // ---- picking ----
@@ -253,6 +336,7 @@ public class MainActivity extends Activity {
       String p = u.getPath().substring(BASE.length());
       if (p.startsWith("__in/")) return given(p.substring(5));
       if (!"GET".equals(r.getMethod())) return null;
+      if (p.startsWith("__gp/")) return picture(p.substring(5));
       if (p.isEmpty() || p.equals("index.html")) return index();
       if (p.contains("..") || p.startsWith("content/") || p.startsWith("media/") || p.startsWith("r/")) return null;
       // Names under assets/ carry a fingerprint, so a copy inside the app is always the right one.
