@@ -7,7 +7,7 @@ export async function readExif(file) { // only what we need: date and GPS
     const le = d.getUint16(o) === 0x4949, u16 = p => d.getUint16(p, le), u32 = p => d.getUint32(p, le); if (u16(o + 2) !== 42) return out;
     const ifd = p => { const m = {}; const n = u16(p); for (let i = 0; i < n && i < 200; i++) { const e = p + 2 + i * 12; m[u16(e)] = e; } return m; }, main = ifd(o + u32(o + 4));
     const str = e => { const n = u32(e + 4), p = n > 4 ? o + u32(e + 8) : e + 8; let s = ''; for (let i = 0; i < n - 1; i++) s += String.fromCharCode(d.getUint8(p + i)); return s; };
-    if (main[0x8769]) { const x = ifd(o + u32(main[0x8769] + 8)); if (x[0x9003]) { const m = str(x[0x9003]).match(/^(\d{4}):(\d\d):(\d\d)/); if (m) out.date = `${m[1]}-${m[2]}-${m[3]}`; } }
+    if (main[0x8769]) { const x = ifd(o + u32(main[0x8769] + 8)); if (x[0x9003]) { const m = str(x[0x9003]).match(/^(\d{4}):(\d\d):(\d\d)(?: (\d\d))?/); if (m) { out.date = `${m[1]}-${m[2]}-${m[3]}`; if (m[4]) out.hour = +m[4]; } } }
     if (main[0x8825]) { const g = ifd(o + u32(main[0x8825] + 8)), deg = e => { const p = o + u32(e + 8), r = i => u32(p + i * 8) / (u32(p + i * 8 + 4) || 1); return r(0) + r(1) / 60 + r(2) / 3600; }; if (g[2] && g[4]) { const a = deg(g[2]) * (str(g[1])[0] === 'S' ? -1 : 1), b = deg(g[4]) * (str(g[3])[0] === 'W' ? -1 : 1); if (Math.abs(a) <= 90 && Math.abs(b) <= 180 && (a || b)) { out.lat = a; out.lng = b; } } }
   } catch { } return out;
 }

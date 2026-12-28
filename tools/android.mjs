@@ -19,9 +19,10 @@ await sharp({ create: { width: 432, height: 432, channels: 3, background: '#060a
 const keep = path.resolve('android/private'), ks = path.join(keep, 'moh.p12'), pw = path.join(keep, 'password.txt');
 if (!fs.existsSync(ks)) { fs.mkdirSync(keep, { recursive: true }); fs.writeFileSync(pw, crypto.randomBytes(24).toString('hex')); run(java('keytool'), ['-genkeypair', '-keystore', ks, '-storetype', 'PKCS12', '-storepass:env', 'MOH_PW', '-alias', 'moh', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '18000', '-dname', 'CN=Moh Adventures'], { MOH_PW: fs.readFileSync(pw, 'utf8') }); }
 
+{ const m = fs.readFileSync('android/AndroidManifest.xml', 'utf8'); fs.writeFileSync(at('AndroidManifest.xml'), debug ? m.replace('</application>', '<activity android:name=".Sharer" android:exported="true" android:theme="@style/App" /></application>') : m); }
 run(path.join(T, 'aapt2' + exe), ['compile', '--dir', 'android/res', '-o', at('res1.zip')]); run(path.join(T, 'aapt2' + exe), ['compile', '--dir', at('res'), '-o', at('res2.zip')]);
-run(path.join(T, 'aapt2' + exe), ['link', '-I', jar, '--manifest', 'android/AndroidManifest.xml', '--min-sdk-version', '26', '--target-sdk-version', '35', '--version-code', String(a * 10000 + b * 100 + c), '--version-name', version, ...(debug ? ['--debug-mode'] : []), '-o', at('base.apk'), at('res1.zip'), at('res2.zip')]);
-run(java('javac'), ['-encoding', 'UTF-8', '-source', '11', '-target', '11', '-Xlint:-options', '-classpath', jar, '-d', at('classes'), ...walk('android/src')]);
+run(path.join(T, 'aapt2' + exe), ['link', '-I', jar, '--manifest', at('AndroidManifest.xml'), '--min-sdk-version', '26', '--target-sdk-version', '35', '--version-code', String(a * 10000 + b * 100 + c), '--version-name', version, ...(debug ? ['--debug-mode'] : []), '-o', at('base.apk'), at('res1.zip'), at('res2.zip')]);
+run(java('javac'), ['-encoding', 'UTF-8', '-source', '11', '-target', '11', '-Xlint:-options', '-classpath', jar, '-d', at('classes'), ...walk('android/src'), ...(debug ? walk('android/test') : [])]);
 run(java('java'), ['-cp', path.join(T, 'lib/d8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '26', '--lib', jar, '--output', at('dex'), ...walk(at('classes'))]);
 // jar and not aapt2 adds the site: on Windows aapt2 writes the names with \ and Android then finds none of the files
 run(java('jar'), ['uf', at('base.apk'), '-C', at('dex'), 'classes.dex', ...walk(at('assets')).flatMap(f => ['-C', out, path.relative(out, f).split(path.sep).join('/')])]);

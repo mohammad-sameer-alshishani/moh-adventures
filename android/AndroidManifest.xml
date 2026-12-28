@@ -23,6 +23,12 @@
         <data android:mimeType="image/*" />
         <data android:mimeType="video/*" />
       </intent-filter>
+      <!-- the link of an album -->
+      <intent-filter android:label="Moh Adventures">
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>

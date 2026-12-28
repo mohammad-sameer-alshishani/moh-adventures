@@ -6,6 +6,8 @@ const demo = import.meta.env.DEV && new URLSearchParams(location.search).has('ap
 export const inApp = demo || /MohAdventuresApp\/\d/.test(navigator.userAgent);
 // The first version of the app did not know how to open an album.
 const ver = Number(navigator.userAgent.match(/MohAdventuresApp\/(\d+)/)?.[1]) || 0; export const hasAlbum = import.meta.env.DEV || ver > 0;
+// Pasting with one press, dictation and links from the share menu came with the third version.
+export const canListen = demo || ver > 2, canPaste = demo || ver > 2;
 export const canEdit = () => inApp || import.meta.env.DEV || store.drafts.size > 0;
 
 let port, n = 0; const open = new Map(), on = {}; let up; const ready = new Promise(r => { up = r; });
@@ -27,13 +29,15 @@ export async function openAlbum(text) {
   if (!m.html) throw Error(WHY[m.why] || WHY.net); const a = readAlbum(m.html); if (!a.items.length) throw Error('ما لقينا صور بهالألبوم. إذا فيه صور، ابعتلنا الرابط عشان نفحصه، ولهلأ اختارها من Google Photos.'); return a;
 }
 export const albumThumb = x => `${store.base}__gp/${small(x)}`;
-export const fromAlbum = (x, i) => ({ id: x.id, date: x.date, name: `${x.kind === 'video' ? 'الفيديو' : 'الصورة'} ${i + 1}`, async load() {
+export const fromAlbum = (x, i) => ({ id: x.key, date: x.date, hour: x.hour, name: `${x.kind === 'video' ? 'الفيديو' : 'الصورة'} ${i + 1}`, async load() {
   let big = false; for (const p of large(x)) { let r; try { r = await fetch(`${store.base}__gp/${p}`); } catch { continue; } if (r.status === 413) big = true; if (!r.ok) continue; const b = await r.blob(); if (b.size) return new File([b], this.name, { type: b.type || (x.kind === 'video' ? 'video/mp4' : 'image/jpeg') }); }
   throw Error(big ? 'أكبر من 45 ميجا. قصّره، أو ارفعه على يوتيوب وحط رابطه هون.' : 'ما قدرنا نجيبها. تأكد من النت وجرب مرة ثانية.');
 } });
+export const paste = async () => (await ask('paste')).text || '';
+export const listen = async () => { const m = await ask('listen'); if (m.why) throw Error('ما لقينا خدمة الكتابة بالصوت على هالموبايل. نزّل «Speech Recognition & Synthesis» من Google، أو سجّل بصوتك.'); return m.text || ''; };
 export const awake = v => { if (inApp) ask('awake', { on: v }).catch(() => { }); };
 export const shareLink = (title, url) => ask('share', { title, url });
 export const key = { get: async () => (await ask('key.get')).key || null, set: k => ask('key.set', { key: k }), drop: () => ask('key.drop') };
-// null: opened normally. Otherwise the photos sent from the share menu.
-export const takeShared = async () => { if (!inApp) return null; const m = await Promise.race([ask('shared'), new Promise(r => setTimeout(r, 5000))]); return m?.files?.length ? files(m) : null; };
-export const onShared = f => { on.shared = m => f(files(m)); };
+// null: opened normally. Otherwise what came from the share menu: { files, text }, photos or the link of an album.
+export const takeShared = async () => { if (!inApp) return null; const m = await Promise.race([ask('shared'), new Promise(r => setTimeout(r, 5000))]); return m?.files?.length || m?.text ? { files: files(m), text: m.text } : null; };
+export const onShared = f => { on.shared = m => f({ files: files(m), text: m.text }); };

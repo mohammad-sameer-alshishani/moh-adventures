@@ -16,7 +16,7 @@ export function readAlbum(html) {
   for (const x of list) {
     const p = x?.[1], id = typeof p?.[0] === 'string' && p[0].match(PIC)?.[1]; if (!id || seen.has(id)) continue; seen.add(id);
     const more = x.find(v => v && typeof v === 'object' && !Array.isArray(v)) || {}, clip = more['76647426'], at = Number(x[2]) + (Number(x[4]) || 0); // the time where it was taken
-    items.push({ id, w: Number(p[1]) || 0, h: Number(p[2]) || 0, date: at > 0 ? new Date(at).toISOString().slice(0, 10) : '', kind: Array.isArray(clip) ? 'video' : 'image', secs: Array.isArray(clip) ? Math.round((Number(clip[0]) || 0) / 1000) : 0 });
+    items.push({ id, key: typeof x[0] === 'string' ? x[0] : id, w: Number(p[1]) || 0, h: Number(p[2]) || 0, date: at > 0 ? new Date(at).toISOString().slice(0, 10) : '', hour: at > 0 ? new Date(at).getUTCHours() : null, kind: Array.isArray(clip) ? 'video' : 'image', secs: Array.isArray(clip) ? Math.round((Number(clip[0]) || 0) / 1000) : 0 });
   }
   const name = data?.[3]?.[1]; return { title: typeof name === 'string' ? name.trim().slice(0, 80) : '', more: !!data?.[2], items };
 }

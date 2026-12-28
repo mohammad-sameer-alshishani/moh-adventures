@@ -19,8 +19,9 @@ const text = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,
 // change: entries => entries. Runs on the newest copy in the repo, so two devices never erase each other's work.
 export async function publish(c, files, change, message, tick = () => { }) {
   const { branch } = await check(c), tree = []; let n = 0;
-  for (const f of files) { tick(`عم نرفع ${++n} من ${files.length}`); const b = await api(c, '/git/blobs', { content: await b64(f.blob), encoding: 'base64' }); tree.push({ path: 'public/' + f.path, mode: '100644', type: 'blob', sha: b.sha }); }
-  tick('عم نحفظ');
+  let i = 0; const said = () => tick(`عم نرفع ${Math.min(n + 1, files.length)} من ${files.length}`, n / (files.length + 1)), one = async () => { while (i < files.length) { const k = i++, f = files[k], b = await api(c, '/git/blobs', { content: await b64(f.blob), encoding: 'base64' }); tree[k] = { path: 'public/' + f.path, mode: '100644', type: 'blob', sha: b.sha }; n++; if (n < files.length) said(); } };
+  if (files.length) { said(); await Promise.all([one(), one(), one()]); } // three at a time
+  tick('عم نحفظ', .96);
   for (let go = 0; ; go++) {
     const head = (await api(c, `/git/ref/heads/${branch}`)).object.sha, base = (await api(c, `/git/commits/${head}`)).tree.sha, cur = await api(c, `/contents/${FILE}?ref=${head}`);
     const raw = cur.content ? cur.content : (await api(c, `/git/blobs/${cur.sha}`)).content, doc = JSON.parse(text(raw)), old = doc.entries || [], next = change(structuredClone(old));

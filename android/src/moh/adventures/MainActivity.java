@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -15,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.speech.RecognizerIntent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -38,16 +40,18 @@ public class MainActivity extends Activity {
   static final String PHOTOS = "com.google.android.apps.photos";
   static final String AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   static final int LIMIT = 45 * 1048576; // the biggest video that fits on GitHub
-  static final int PICK = 1, FILE = 2, MIC = 3;
+  static final int PICK = 1, FILE = 2, MIC = 3, LISTEN = 4;
 
   FrameLayout root;
   WebView web;
   WebMessagePort port;
   int asked = 0;                 // the page's request that waits for a pick
+  int hearing = 0;               // the page's request that waits for dictation
   boolean working = false;
   ValueCallback<Uri[]> chooser;
   PermissionRequest mic;
   final List<Uri> shared = new ArrayList<>();
+  String words;                  // text from the share menu, such as the link of an album
   // Only files the user picked or shared can be read, each through a random key.
   final Map<String, Uri> given = new ConcurrentHashMap<>();
   boolean local = false;          // test builds use only what is inside them
@@ -81,7 +85,7 @@ public class MainActivity extends Activity {
     s.setMediaPlaybackRequiresUserGesture(false);
     s.setAllowFileAccess(false);
     s.setTextZoom(100);
-    s.setUserAgentString(s.getUserAgentString() + " MohAdventuresApp/2");
+    s.setUserAgentString(s.getUserAgentString() + " MohAdventuresApp/3");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -91,7 +95,7 @@ public class MainActivity extends Activity {
   // ---- talking with the page: a private line that is handed to our own address only ----
   void plug() {
     if (port != null) port.close();
-    asked = 0;
+    asked = hearing = 0;
     WebMessagePort[] p = web.createWebMessageChannel();
     port = p[0];
     port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
@@ -111,7 +115,9 @@ public class MainActivity extends Activity {
       switch (m.getString("cmd")) {
         case "pick": pick(id, "google".equals(m.optString("from"))); return;
         case "album": album(id, m.getString("link")); return;
-        case "shared": r.put("files", list(shared)); shared.clear(); break;
+        case "shared": r.put("files", list(shared)).put("text", words == null ? "" : words); shared.clear(); words = null; break;
+        case "paste": r.put("text", copied()); break;
+        case "listen": listen(id); return;
         case "key.get": { String k = Vault.read(this); r.put("key", k == null ? JSONObject.NULL : k); break; }
         case "key.set": Vault.write(this, m.getString("key")); break;
         case "key.drop": Vault.drop(this); break;
@@ -211,6 +217,31 @@ public class MainActivity extends Activity {
     @Override public void close() throws IOException { if (in != null) in.close(); }
   }
 
+  // ---- words ----
+  // What was copied last. Read only when the paste button is pressed.
+  String copied() {
+    ClipData c = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+    CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(this);
+    return t == null ? "" : t.subSequence(0, Math.min(4000, t.length())).toString();
+  }
+
+  // The phone's own dictation window, in Arabic. It asks for the microphone by itself.
+  void listen(int id) throws Exception {
+    if (hearing != 0) say(new JSONObject().put("id", hearing).put("text", ""));
+    hearing = id;
+    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+      .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-JO").putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-JO").putExtra(RecognizerIntent.EXTRA_PROMPT, "احكي قصتك");
+    try { startActivityForResult(i, LISTEN); }
+    catch (Exception e) { hearing = 0; say(new JSONObject().put("id", id).put("why", "none")); }
+  }
+
+  void heard(int result, Intent d) {
+    int id = hearing;
+    hearing = 0;
+    ArrayList<String> l = result == RESULT_OK && d != null ? d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+    if (id != 0) try { say(new JSONObject().put("id", id).put("text", l == null || l.isEmpty() ? "" : l.get(0))); } catch (Exception e) { android.util.Log.w("moh", "heard", e); }
+  }
+
   // ---- picking ----
   void pick(int id, boolean google) throws Exception {
     Intent i = null;
@@ -232,6 +263,7 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onActivityResult(int code, int result, Intent d) {
+    if (code == LISTEN) { heard(result, d); return; }
     List<Uri> l = new ArrayList<>();
     if (result == RESULT_OK && d != null) {
       ClipData c = d.getClipData();
@@ -271,13 +303,15 @@ public class MainActivity extends Activity {
     if (Intent.ACTION_SEND.equals(i.getAction())) { Object u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u instanceof Uri) keep(l, (Uri) u); }
     else if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) { List<?> m = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (m != null) for (Object u : m) if (u instanceof Uri) keep(l, (Uri) u); }
     shared.addAll(l);
-    return !l.isEmpty();
+    words = l.isEmpty() && Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : null;
+    if (words != null && words.length() > 4000) words = words.substring(0, 4000);
+    return !l.isEmpty() || words != null;
   }
 
   @Override protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
     if (!take(i) || port == null) return;
-    try { say(new JSONObject().put("ev", "shared").put("files", list(shared))); shared.clear(); } catch (Exception e) { android.util.Log.w("moh", "shared", e); }
+    try { say(new JSONObject().put("ev", "shared").put("files", list(shared)).put("text", words == null ? "" : words)); shared.clear(); words = null; } catch (Exception e) { android.util.Log.w("moh", "shared", e); }
   }
 
   // ---- life ----

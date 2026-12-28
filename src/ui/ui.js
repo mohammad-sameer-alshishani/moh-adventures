@@ -1,7 +1,8 @@
 import { store, linkTo, resolveMedia, countOf, TYPES, day, h, icon } from './store.js';
 import { START, T0, T1, END, ROUTE } from '../world/path.js';
 import { setSound, muted, motor, sound } from './sound.js';
-import { canEdit, inApp, shareLink } from './app.js';
+import { canEdit, inApp, shareLink, albumThumb } from './app.js';
+import { albumLink } from './album.js';
 import { drawing, lines, stats } from './track.js';
 const $ = id => document.getElementById(id);
 
@@ -9,7 +10,7 @@ export class UI {
   constructor(cb) {
     this.cb = cb; this.pinB = []; const root = $('ui');
     this.homeEl = h('main', { class: 'home' }, h('h1', { 'aria-label': 'Moh Adventures' }, 'Moh', h('br'), 'Adventures'), h('p', {}, 'رحلاتي على الدراجة، والكائنات اللي صادفتها، وقصص بحب أرجعلها.'),
-      h('div', { class: 'starts' }, inApp && h('button', { class: 'go', onclick: () => this.studio() }, icon('plus'), 'ضيف صور وقصة'), h('button', { class: inApp ? 'pill' : 'go', onclick: () => { const e = store.entries.find(e => e.type !== 'creature'); e ? cb.open(e) : this.list('ride', 'الرحلات'); } }, 'انزل على الطريق'), h('button', { class: 'pill', onclick: () => this.tunnels() }, icon('tunnel'), 'ادخل نفق الصور')), h('small', {}, 'أو لف الكوكب واكبس على أي علامة'));
+      h('div', { class: 'starts' }, inApp && h('button', { class: 'go', onclick: () => this.lobby.show() }, icon('list'), 'رحلاتي'), h('button', { class: inApp ? 'pill' : 'go', onclick: () => { const e = store.entries.find(e => e.type !== 'creature'); e ? cb.open(e) : this.list('ride', 'الرحلات'); } }, 'انزل على الطريق'), h('button', { class: 'pill', onclick: () => this.tunnels() }, icon('tunnel'), 'ادخل نفق الصور')), h('small', {}, 'أو لف الكوكب واكبس على أي علامة'));
     this.nav = h('nav', { class: 'nav', 'aria-label': 'الأقسام' }, ...[['ride', 'الرحلات'], ['creature', 'دفتر المستكشف'], ['memory', 'الذكريات']].map(([t, n]) => h('button', { onclick: () => this.list(t, n) }, n)), this.addB = h('button', { class: 'add', onclick: () => inApp || import.meta.env.DEV ? this.studio() : this.studio('ride', null, null, 'mine') }, icon('plus'), inApp || import.meta.env.DEV ? 'ضيف صور' : 'المحفوظ على جهازك'));
     this.pinsEl = h('div', { class: 'pins' });
     this.cap = h('p', { class: 'cap', 'aria-live': 'polite' }); this.end = h('div', { class: 'end' }); this.titleEl = h('div', { class: 'ttl' });
@@ -22,15 +23,20 @@ export class UI {
     this.picsB = h('button', { class: 'pill', onclick: () => this.e.media?.length ? this.view(this.e.media, 0) : this.studio(this.e.type, this.e) }); this.chap = [['road', 'الطريق'], ['tunnel', 'نفق الصور'], ['end', 'الإطلالة']].map(([k, n]) => h('button', { onclick: () => cb.jump(k) }, n));
     const snd = h('button', { class: 'pill sq', 'aria-label': 'صوت الدراجة', 'aria-pressed': 'false', onclick: () => { setSound(!sound.on); paintS(); } }, icon('mute')), paintS = () => { snd.replaceChildren(icon(sound.on ? 'sound' : 'mute')); snd.setAttribute('aria-pressed', sound.on); }; this.started = () => { if (!sound.on && !muted()) { setSound(true); paintS(); } }; // the engine is heard from the first press, unless it was muted before
     this.au = new Audio(); this.au.preload = 'auto'; this.voB = h('button', { class: 'pill sq vo', onclick: () => this.talk(this.au.paused) }); for (const k of ['play', 'pause', 'ended']) this.au.addEventListener(k, () => this.voIcon()); this.au.addEventListener('error', () => { if (this.e?.voice && this.au.getAttribute('src')) this.voB.hidden = true; });
-    this.mapEl = h('div', { class: 'mini' }); this.hudEl = h('section', { class: 'hud', 'aria-label': 'الرحلة' }, h('div', { class: 'top' }, h('button', { class: 'pill', onclick: () => cb.home() }, icon('back'), 'الكوكب'), this.titleEl), h('div', { class: 'tools' }, this.voB, this.picsB, h('button', { class: 'pill sq', 'aria-label': 'ابعت رابط الرحلة', onclick: () => this.share(this.e) }, icon('share')), snd), this.mapEl, this.cap, h('div', { class: 'dash' }, this.brkB, this.lookB, this.gasB), h('nav', { class: 'chap', 'aria-label': 'محطات الرحلة' }, this.chap), this.end);
+    this.mapEl = h('div', { class: 'mini' }); this.hudEl = h('section', { class: 'hud', 'aria-label': 'الرحلة' }, h('div', { class: 'top' }, h('button', { class: 'pill', onclick: () => cb.home() }, icon('back'), this.outT = h('span', {}, 'الكوكب')), this.titleEl), h('div', { class: 'tools' }, this.voB, this.picsB, h('button', { class: 'pill sq', 'aria-label': 'ابعت رابط الرحلة', onclick: () => this.share(this.e) }, icon('share')), snd), this.mapEl, this.cap, h('div', { class: 'dash' }, this.brkB, this.lookB, this.gasB), h('nav', { class: 'chap', 'aria-label': 'محطات الرحلة' }, this.chap), this.end);
     this.spot = h('button', { class: 'spot', onclick: () => { const e = this.seen; if (e) { cb.hold(true); this.creature(e); } } }); this.shot = h('button', { class: 'shot', onclick: () => { if (this.shotI >= 0) { cb.hold(true); this.setCruise(false); this.view(this.e.media, this.shotI); } } }); this.shot.inert = true; this.gate = h('button', { class: 'spot gate', onclick: () => { cb.jump('tunnel'); this.setCruise(true); } }); this.gate.inert = true; this.hudEl.append(this.spot, this.shot, this.gate); this.hudEl.hidden = true; this.tip = h('p', { class: 'tip' }, matchMedia('(pointer: coarse)').matches ? 'كبسة على «غاز» وبتمشي لحالك، وكل كبسة بتزيد السرعة. اسحب الشاشة عشان تتطلع حواليك وتحتك.' : 'كبسة على «غاز» وبتمشي لحالك، أو استعمل أسهم الكيبورد. اسحب بالماوس عشان تتطلع حواليك وتحتك.');
     this.toastEl = h('div', { class: 'toast', role: 'status' }); this.busy = h('div', { class: 'busy', role: 'status', hidden: true }, 'عم نبني المكان'); this.hudEl.append(this.tip);
     root.append(this.pinsEl, this.homeEl, this.nav, this.hudEl, this.busy, this.toastEl); this.homeEl.inert = this.nav.inert = true;
   }
   progress(p) { $('bar').style.transform = `scaleX(${Math.min(1, p)})`; }
-  ready() { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); this.homeEl.inert = this.nav.inert = false; this.addB.hidden = !canEdit() || inApp; document.body.classList.add('in'); }
+  ready() { this.lift(); this.homeEl.inert = this.nav.inert = false; this.addB.hidden = !canEdit() || inApp; document.body.classList.add('in'); }
+  lift() { const l = $('load'); if (!l) return; l.classList.add('gone'); setTimeout(() => l.remove(), 900); }
+  // The app opens on its own list, with the globe one press away.
+  enterLobby(l) { this.lobby = l; $('ui').prepend(l.el); this.addB.hidden = true; this.lift(); }
+  get atLobby() { return !!this.lobby?.on; }
+  albumThumb(x) { return albumThumb(x); }
   fail(t) { $('load')?.classList.add('bad'); if ($('loadt')) $('loadt').textContent = t; }
-  wait(on) { this.busy.hidden = !on; }
+  wait(on, t = 'عم نبني المكان') { this.busy.textContent = t; this.busy.hidden = !on; }
   toast(t, bad) { const el = this.toastEl; el.textContent = t; clearTimeout(this.tt); const up = () => el.showPopover && el.matches(':popover-open'); if (el.showPopover) { el.popover = 'manual'; if (up()) el.hidePopover(); el.className = 'toast'; el.showPopover(); el.offsetWidth; } el.className = 'toast show' + (bad ? ' bad' : ''); this.tt = setTimeout(() => { el.classList.remove('show'); this.tt = setTimeout(() => up() && el.hidePopover(), 450); }, 6000); } // a popover, so it is seen above any open window
   async share(e) {
     if (store.unsaved.has(e.id)) return this.toast('هاي محفوظة على جهازك بس. انشرها أول، وبعدها بصير إلها رابط.'); const url = linkTo(e);
@@ -66,7 +72,7 @@ export class UI {
   }
   quiet() { this.setCruise(false); this.waits = this.held = false; this.au.pause(); this.au.removeAttribute('src'); }
   leave() { this.quiet(); this.hudEl.hidden = true; motor(null); }
-  home() { document.body.classList.add('in'); this.homeEl.inert = this.nav.inert = false; this.pinsEl.hidden = false; this.homeEl.querySelector('.go').focus({ preventScroll: true, focusVisible: false }); }
+  home(list) { if (list) this.lobby.show(); document.body.classList.add('in'); this.homeEl.inert = this.nav.inert = false; this.pinsEl.hidden = false; if (!list) this.homeEl.querySelector('.go').focus({ preventScroll: true, focusVisible: false }); }
   hud(st, tun) {
     if (this.hudEl.hidden) return; const go = st.v > .4; if (go !== this.vv) { this.vv = go; this.brkT.textContent = go ? 'بريك' : 'ريفيرس'; } motor({ v: st.v, rpm: st.engine.rpm, load: st.engine.load, tunnel: tun }); if (st.v > 5) this.tip.classList.add('gone'); this.map?.at((st.s - START) / (END - START));
     const over = this.modal(); sound.quiet = over; if (this.waits && st.v > 1 && !over) this.talk(true); if (over && !this.au.paused) { this.au.pause(); this.held = true; } else if (!over && this.held) this.talk(true);
@@ -87,7 +93,7 @@ export class UI {
     d = this.dialog('drawer', name, h('header', {}, h('h2', {}, name), this.closeB(() => d)), body);
   }
   // The phone's back button: closes what is on top first. False lets the app go to the background.
-  back(riding) { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return true; } if (riding) { this.cb.home(); return true; } return false; }
+  back(riding) { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return true; } if (riding) { this.cb.home(); return true; } if (this.lobby && !this.lobby.on) { this.lobby.show(); return true; } return false; }
   // Straight into a tunnel: one ride opens at once, more than one asks which.
   tunnels() {
     const l = store.entries.filter(e => e.type !== 'creature' && e.media?.length); if (!l.length) return this.toast('لسا ما في صور بالنفق.'); const to = e => this.cb.open(e, true, 'tunnel'); if (l.length === 1) return to(l[0]); let d;
@@ -102,13 +108,19 @@ export class UI {
     d = this.dialog('view', 'عارض الصور', stage, h('footer', {}, list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي قبلها', onclick: () => show(i - 1) }, icon('back')), cap, mine && this.owner() && h('button', { class: 'pill', onclick: () => { d.close(); this.studio(mine.type, mine); } }, icon('plus'), 'ضيف صور'), list.length > 1 && h('button', { class: 'pill sq', 'aria-label': 'اللي بعدها', onclick: () => show(i + 1) }, icon('next'))), this.closeB(() => d));
     d.addEventListener('keydown', e => { if (e.target.matches('video')) return; if (e.key === 'ArrowLeft') show(i + 1); if (e.key === 'ArrowRight') show(i - 1); }); show(i);
   }
-  // Photos that came from the phone's share menu: a new entry, or one that is already there.
-  shared(files) {
+  // Published, or kept: what now?
+  done(e, out) {
+    let d; const tun = e.type !== 'creature' && e.media.length, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 52 52'); svg.setAttribute('class', 'check'); svg.setAttribute('aria-hidden', 'true'); for (const [t, a] of [['circle', { cx: 26, cy: 26, r: 23, pathLength: 1 }], ['path', { d: 'M15 27l8 8 15-17', pathLength: 1 }]]) { const x = document.createElementNS(svg.namespaceURI, t); for (const k in a) x.setAttribute(k, a[k]); svg.append(x); }
+    d = this.dialog('done', out ? 'انتشرت' : 'انحفظت', svg, h('h2', {}, out ? 'انتشرت' : 'انحفظت'), h('p', {}, out ? `«${e.title}» بتظهر للكل خلال دقيقة أو ثنتين.` : `«${e.title}» على جهازك. بتقدر تنشرها للكل وقت ما بدك.`), h('button', { class: 'go', onclick: () => { d.close(); this.cb.open(e, true, tun ? 'tunnel' : undefined); } }, tun ? 'شوفها بنفق الصور' : 'شوفها'), h('div', { class: 'hb' }, out && h('button', { class: 'pill', onclick: () => this.share(e) }, icon('share'), 'ابعت الرابط'), h('button', { class: 'pill', onclick: () => d.close() }, 'تمام')));
+  }
+  // What came from the phone's share menu: the link of an album, or photos for a new entry or one that is already there.
+  shared({ files, text }) {
+    if (!files.length && text) { const { link, why } = albumLink(text); if (!link) return this.toast(why, true); return this.desk ? this.desk.link(link) : this.studio('ride', null, null, 'add', { link }); }
     if (!files.length) return this.toast('ما وصلت ولا صورة. جرب شاركها مرة ثانية.', true); if (this.desk) return this.desk.add(files); const own = store.entries.filter(e => !e.sample); if (!own.length) return this.studio('ride', null, files);
     let d; const to = e => { d.close(); this.studio(e?.type || 'ride', e, files); }, n = files.length;
     d = this.dialog('drawer', 'لوين هالصور؟', h('header', {}, h('h2', {}, 'لوين هالصور؟'), this.closeB(() => d)), h('div', { class: 'where2' }, h('p', {}, n === 1 ? 'وصل ملف واحد.' : n === 2 ? 'وصل ملفين.' : n < 11 ? `وصلت ${n} ملفات.` : `وصل ${n} ملف.`), h('button', { class: 'go', onclick: () => to(null) }, 'ضيفها جديدة'), h('p', {}, 'أو حطها على وحدة موجودة:')),
       h('ul', { class: 'rows' }, own.map(e => h('li', {}, h('button', { onclick: () => to(e) }, this.thumb(e), h('span', {}, h('b', {}, e.title), h('small', {}, [TYPES[e.type], day(e.date)].filter(Boolean).join('، '))))))));
     d.dataset.keep = 1;
   }
-  async studio(type, edit, files, tab) { this.setCruise(false); motor(null); try { (await import('./studio.js')).openStudio(this, type, edit, files, tab); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
+  async studio(type, edit, files, tab, o) { this.setCruise(false); motor(null); try { (await import('./studio.js')).openStudio(this, type, edit, files, tab, o); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
 }
