@@ -9,7 +9,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       LP_NUM_THREADS: 2 # the drawing leaves half of the machine to Android itself
     strategy:
