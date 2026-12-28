@@ -40,6 +40,7 @@ const lend = u => sh(`am start -W -a android.intent.action.MAIN -d ${u} -t image
 
 sh(`am start -W -n ${PKG}/.MainActivity`); const t00 = Date.now(); await page();
 if (PART === 'old') { ok('an old engine is told to update', await until(() => ev("return document.getElementById('loadt').textContent.includes('WebView')"), 30)); shot('old'); console.log(bad ? `${bad} FAILED` : 'ALL PASSED'); process.exit(bad ? 1 : 0); }
+{ const b = await ui(/text="(Wait|Close app)"/); if (b.length) { console.log('NOTE another app froze before the test began, its message is closed'); tap(b[0]); await W(2000); } }
 ok('opens on the list of trips', await until(() => ev(LIST), 60), `${await ev(LIST)} trips, ${Math.round((Date.now() - t00) / 1000)}s`); shot('list'); if (PART === 'pick' || PART === 'share') { await coarse(); await until(() => ev(LIST), 60); }
 console.log('info', JSON.stringify(await ev("return {ua:navigator.userAgent,in:[innerWidth,innerHeight],wide:document.querySelector('.lobby').scrollWidth-document.querySelector('.lobby').clientWidth,sw:!!(await navigator.serviceWorker?.getRegistration?.())}")));
 const many = ids.slice(-3).map(i => `content://media/external/images/media/${i}`), newTrip = async () => { await ev("document.querySelector('.go.big').click()"); return until(() => ev("return !!document.querySelector('.from .drop')"), 30); };
@@ -61,6 +62,7 @@ if (PART === 'pick') {
   };
   await newTrip(); shot('new'); const g = await choose('.drop', 'google'); ok('Google Photos opens', g.at.includes(PHOTOS), g.at); let from = 'Google Photos';
   if (g.n < 2) { console.log('NOTE Google Photos has nothing to show on this emulator (no account), so the phone\'s own photos are used instead'); from = "the phone's photos"; await until(() => ev("return !document.querySelector('.from .ph').disabled"), 20); await choose('.ph', 'phone'); }
+  if (g.n > 1 && !(await until(async () => (await ev(items)) > 0, 20))) { console.log('NOTE Google Photos closed before it gave the photos, so they are chosen again'); await choose('.drop', 'google-again'); }
   const t0 = Date.now(); await until(async () => (await ev(items)) > 1, 60); const c = await ev(items); ok('photos came from ' + from, c > 1, `${c} after ${Math.round((Date.now() - t0) / 1000)}s ${await ev("return document.querySelector('.errs')?.textContent")}`); shot('back-with-photos');
   // end to end: link once, tell the story, publish, and into the tunnel
   await ev(GITHUB); await ev(J + "btn('اربط GitHub',q('.studio')).click(); await w(600); return 1"); await ev(LINK); ok('the page comes back with the photos after linking', (await ev(items)) > 1); shot('linked');

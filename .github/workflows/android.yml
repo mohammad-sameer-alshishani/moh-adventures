@@ -36,7 +36,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis_playstore
+          # Google Photos comes with the Play Store, which also updates Google's services in the middle of a test and closes the apps that use them
+          target: ${{ (matrix.part == 'pick' || matrix.part == 'old') && 'google_apis_playstore' || 'google_apis' }}
           arch: x86_64
           profile: pixel_6
           cores: 4
