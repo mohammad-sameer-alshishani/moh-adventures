@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     o.heir = this;
     web = o.web; port = o.port; asked = o.asked; hearing = o.hearing; working = o.working; chooser = o.chooser; mic = o.mic;
     shared = o.shared; words = o.words; given = o.given; packed = o.packed;
+    new WebView(this).destroy(); // brings the engine's own words into this window: without them its calendar takes the app down
     ((MutableContextWrapper) web.getContext()).setBaseContext(this);
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
