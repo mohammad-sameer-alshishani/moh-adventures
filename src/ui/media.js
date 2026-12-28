@@ -12,11 +12,13 @@ export async function readExif(file) { // only what we need: date and GPS
   } catch { } return out;
 }
 const enc = (c, q) => new Promise((ok, no) => c.toBlob(b => { if (b?.type === 'image/webp') return ok(b); c.toBlob(j => j ? ok(j) : no(Error('encode')), 'image/jpeg', q); }, 'image/webp', q));
-const draw = (src, w, h, max) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); return c; };
+const draw = (src, w, h, max) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); return c; };
+// One size of the picture. Its canvas is emptied at once: forty big ones waiting to be cleaned up are too much for a phone.
+const sized = async (src, w, h, max, q) => { const c = draw(src, w, h, max), r = { w: c.width, h: c.height }; try { r.blob = await enc(c, q); return r; } finally { c.width = c.height = 0; } };
 // Redrawing the picture drops every hidden tag in it, GPS included.
 export async function processImage(file) {
   let b; try { b = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw Error(/hei[cf]/i.test(file.name + file.type) ? 'صورة HEIC ما بتنفتح بهالمتصفح. حوّلها JPG، أو ارفعها من الآيفون مباشرة.' : 'هالملف مش صورة بنقدر نفتحها.'); }
-  const big = draw(b, b.width, b.height, 2400), small = draw(b, b.width, b.height, 1280), r = { kind: 'image', w: big.width, h: big.height, full: await enc(big, .85), small: await enc(small, .8) }; b.close(); return r;
+  try { const big = await sized(b, b.width, b.height, 2400, .85), small = await sized(b, b.width, b.height, 1280, .8); return { kind: 'image', w: big.w, h: big.h, full: big.blob, small: small.blob }; } finally { b.close(); }
 }
 export function scrubLocation(bytes) { // phones write coordinates like +31.9539+035.9106/ inside videos; blank the digits in place
   let n = 0; const dig = c => c >= 48 && c <= 57; for (let i = 0; i < bytes.length - 16; i++) { if (bytes[i] !== 43 && bytes[i] !== 45) continue; let j = i + 1; const run = () => { const s = j; while (j < bytes.length && dig(bytes[j])) j++; return j - s; }; if (run() !== 2 || bytes[j++] !== 46 || run() < 2 || (bytes[j] !== 43 && bytes[j] !== 45)) continue; j++; if (run() !== 3 || bytes[j++] !== 46 || run() < 2) continue; if (bytes[j] === 43 || bytes[j] === 45) { j++; run(); if (bytes[j] === 46) { j++; run(); } } for (let k = i; k < j; k++) if (dig(bytes[k])) bytes[k] = 48; n++; i = j; } return n;
@@ -24,7 +26,7 @@ export function scrubLocation(bytes) { // phones write coordinates like +31.9539
 export async function processVideo(file) {
   if (file.size > MAX_VIDEO) throw Error(`الفيديو ${Math.round(file.size / 1048576)} ميجا، والحد 45. قصّره، أو ارفعه على يوتيوب وحط رابطه هون.`);
   const by = new Uint8Array(await file.arrayBuffer()); scrubLocation(by); const ext = /webm/.test(file.type) ? 'webm' : 'mp4', full = new Blob([by], { type: 'video/' + ext }), url = URL.createObjectURL(full), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
-  try { await new Promise((ok, no) => { const t = setTimeout(() => no(Error('t')), 15000); v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); }; v.onseeked = () => { clearTimeout(t); ok(); }; v.onerror = () => { clearTimeout(t); no(Error('v')); }; v.src = url; }); const c = draw(v, v.videoWidth, v.videoHeight, 1280); return { kind: 'video', ext, w: v.videoWidth, h: v.videoHeight, full, small: await enc(c, .8) }; }
+  try { await new Promise((ok, no) => { const t = setTimeout(() => no(Error('t')), 15000); v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); }; v.onseeked = () => { clearTimeout(t); ok(); }; v.onerror = () => { clearTimeout(t); no(Error('v')); }; v.src = url; }); return { kind: 'video', ext, w: v.videoWidth, h: v.videoHeight, full, small: (await sized(v, v.videoWidth, v.videoHeight, 1280, .8)).blob }; }
   catch { throw Error('المتصفح ما قدر يشغل هالفيديو. جرب MP4 عادي (H.264).'); } finally { v.removeAttribute('src'); URL.revokeObjectURL(url); }
 }
 export const youtubeId = s => { try { const u = new URL(s.trim()); const host = u.hostname.replace(/^(www|m)\./, ''); const id = host === 'youtu.be' ? u.pathname.slice(1) : host === 'youtube.com' ? u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1] : null; return /^[\w-]{11}$/.test(id || '') ? id : null; } catch { return null; } };
