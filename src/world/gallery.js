@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { at, T0, T1 } from './path.js';
 import { countOf, day } from '../ui/store.js';
+import { PICS } from './land.js';
 // The photo tunnel: a lit gate with its name on it, the story on the first wall, then every photo, big and lit.
 const MAXN = 40, AMBER = '#ffb443', DARK = '#15110d';
 const text = (g, t, x, y, size, max, font = 'Rakkas,serif', weight = 400) => { do g.font = `${weight} ${size}px ${font}`; while (g.measureText(t).width > max && (size -= 4) > 20); g.fillText(t, x, y, max); return size; };
@@ -32,7 +33,7 @@ export function makeGallery(big = 2400, exposure = () => 1) {
   function wall(s, side, w, h, pic) {
     at(s, o); const g = new THREE.Group(), back = own(new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 1.6), glow)), pool = own(new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, 4.6), glow)), bar = box(w * .7, .06, .1, wash), mat = box(w + .2, h + .2, .05, mount), edge = box(w + .36, h + .36, .1);
     pic.position.z = .062; mat.position.z = .032; back.position.z = -.07; bar.position.set(0, h / 2 + .36, .36); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -h / 2 - .83, 1.6); g.add(back, edge, mat, pic, bar, pool);
-    const q = { s, side, w, g, x: o.x, y: o.y + .92 + h / 2, z: o.z, tx: o.tx, tz: o.tz }; walls.push(q); group.add(g); turn(q, 60); return q;
+    const q = { s, side, w, h, pic, g, x: o.x, y: o.y + .92 + h / 2, z: o.z, tx: o.tx, tz: o.tz }; walls.push(q); group.add(g); turn(q, 60); return q;
   }
   function turn(q, d) { const k = Math.max(0, d), a = Math.min(1.02, Math.max(.16, Math.atan2(k, HAND) * .8)); if (Math.abs(a - (q.a ?? 9)) < .002) return; q.a = a; const u = q.side * (SIDE - Math.sin(a) * q.w / 2), S = Math.sin(a), C = Math.cos(a); q.g.position.set(q.x - q.tz * u, q.y, q.z + q.tx * u); q.g.rotation.y = Math.atan2(q.tz * q.side * C - q.tx * S, -q.tx * q.side * C - q.tz * S); }
   // Decoded away from the drawing, so the ride does not stutter.
@@ -62,7 +63,8 @@ export function makeGallery(big = 2400, exposure = () => 1) {
       const a = T0 + 46, gap = Math.min(27, (T1 - 26 - a) / Math.max(1, n - 1));
       for (let i = 0; i < n; i++) { const x = media[i], ar = Math.min(5, Math.max(.3, (x.w || 3) / (x.h || 2))), h = Math.min(3.7, 5.6 / ar), pic = new THREE.Mesh(new THREE.PlaneGeometry(h * ar, h), real()), s = a + gap * i, side = i % 2 ? 1 : -1; pic.userData.i = i; wall(s, side, h * ar, h, pic); frames.push({ m: x, s, side, pic, src: resolve(x) }); }
     },
-    update(s) { const ex = exposure(); frames.forEach(f => { f.pic.material.uniforms.ex.value = ex; near(f, Math.abs(f.s - s) < 170, s); }); walls.forEach(q => { if (Math.abs(q.s - s) < 70) turn(q, q.s - s); }); },
+    update(s) { const ex = exposure(); frames.forEach(f => { f.pic.material.uniforms.ex.value = ex; near(f, Math.abs(f.s - s) < 170, s); }); walls.forEach(q => { if (Math.abs(q.s - s) < 70) turn(q, q.s - s); });
+      const l = walls.filter(q => q.s - s > -4 && q.s - s < 80).slice(0, 3); for (let i = 0; i < 3; i++) { const q = l[i]; PICS.pH.value[i] = q ? q.h / 2 : 0; PICS[['pA', 'pB', 'pD'][i]].value = q ? q.pic.material.uniforms?.map.value || q.pic.material.map : null; if (q) { PICS.pC.value[i].copy(q.g.position); PICS.pR.value[i].set(Math.cos(q.g.rotation.y), 0, -Math.sin(q.g.rotation.y)).multiplyScalar(q.w / 2); } } },
     // What the rider is looking at now: a photo, 'story', or nothing.
     focus(s) { if (!frames.length) return null; if (T0 + 20 - s > 2 && T0 + 20 - s < 27) return { i: 'story', d: T0 + 20 - s, side: 1 }; const i = frames.findIndex(f => f.s - s > 2.5); if (i < 0 || frames[i].s - s > 24) return null; return { i, d: frames[i].s - s, side: frames[i].side }; },
     pick(ray) { const h = ray.intersectObjects(frames.map(f => f.pic))[0]; return h && h.distance < 60 ? h.object.userData.i : -1; }

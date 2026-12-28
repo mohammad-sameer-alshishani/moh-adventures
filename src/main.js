@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { createEarth } from './world/earth.js';
+import { FilmPass } from './world/film.js';
 import { createRide } from './world/ride.js';
 import { UI } from './ui/ui.js';
 import { store, loadEntries, resolveMedia } from './ui/store.js';
@@ -31,7 +32,7 @@ const rp = new RenderPass(new THREE.Scene(), camera), bloom = new UnrealBloomPas
 const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, t: { value: 0 }, white: { value: 0 }, sepia: { value: 0 }, wc: { value: new THREE.Color('#eef2f6').convertLinearToSRGB() } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D tDiffuse; uniform float t,white,sepia; uniform vec3 wc; varying vec2 u; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(l)*vec3(1.09,.97,.8)+vec3(.035,.02,.0),sepia*.62); vec2 p=u-.5; c*=1.-dot(p,p)*(.42+sepia*.5); float g=fract(sin(dot(u*vec2(1213.,917.)+fract(t),vec2(12.9898,78.233)))*43758.5453)-.5; c+=g*(.014+sepia*.035); gl_FragColor=vec4(mix(c,wc,white),1.); }' });
 // The bike is drawn after the world with a lens of its own, so nothing close to the eye is cut off.
 class BikePass extends Pass { constructor() { super(); this.needsSwap = false; } render(r, _, target) { if (mode !== 'ride' || !ride.near.visible) return; const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(target); r.clearDepth(); r.render(ride.near, ride.eye); r.autoClear = auto; } }
-[rp, new BikePass(), bloom, new OutputPass(), grade].forEach(p => composer.addPass(p));
+const film = new FilmPass(); [rp, film, new BikePass(), bloom, new OutputPass(), grade].forEach(p => composer.addPass(p));
 
 // Sharpness follows what the device can draw. The tunnel is light to draw and full of photos, so it keeps a sharpness of its own.
 const maxDpr = Math.min(devicePixelRatio || 1, 2), sharp = { out: { v: Math.min(maxDpr, phone ? 1.6 : 2), low: .9 }, in: { v: maxDpr, low: 1.25 } }; let zone = 'out', dpr = sharp.out.v;
@@ -99,9 +100,9 @@ function frame() {
     if (!down && !behind && ride.st.v > 3) { if ((idle += dt) > 2.2) { input.lx *= Math.exp(-dt * 1.8); input.ly *= Math.exp(-dt * 1.8); } } else if (!behind) idle = 0; // eyes come back to the road by themselves
     if (modal) input.throttle = 0; ride.st.hold = parked || modal; ride.update(dt, T, camera, input, calm); renderer.toneMappingExposure = ride.st.exposure; bloom.strength = .22; ui.hud(ride.st, ride.inTunnel());
   }
-  composer.render(dt);
-  if (++warm > 50 && raw < .2) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], q = sharp[zone], low = Math.min(maxDpr, q.low); times.length = 0; if (f > .025 && dpr > low) { q.v = dpr = Math.max(low, dpr * .86); q.fell = true; resized = true; } else if (f < .0125 && dpr < maxDpr && !q.fell) { q.v = dpr = Math.min(maxDpr, dpr * 1.12); resized = true; } } }
+  if (mode === 'ride' && !calm) film.aim(camera, ride.film(camera)); else film.enabled = false; composer.render(dt);
+  if (++warm > 50 && raw < .2) { times.push(raw); if (times.length === 50) { const f = times.sort((a, b) => a - b)[25], q = sharp[zone], low = Math.min(maxDpr, q.low); times.length = 0; if (f > .03 && dpr <= low && film.on) film.on = false; else if (f > .025 && dpr > low) { q.v = dpr = Math.max(low, dpr * .86); q.fell = true; resized = true; } else if (f < .0125 && dpr < maxDpr && !q.fell) { q.v = dpr = Math.min(maxDpr, dpr * 1.12); resized = true; } } }
 }
 const loop = () => renderer.setAnimationLoop(frame);
 start().catch(e => { console.error(e); ui.fail('ما قدرنا نحمل الموقع. تأكد من النت وحدّث الصفحة.'); });
-if (import.meta.env.DEV) window.__moh = { go, home, ui, store, input, get ride() { return ride; }, get earth() { return earth; }, camera, renderer, get dpr() { return dpr; }, frame, grade, shot(w, h) { const o = dpr; dpr = 1; camera.aspect = w / h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h); ride.update(0.0001, T, camera, input, calm); composer.render(0); const u = canvas.toDataURL('image/webp', .9); dpr = o; size(); return u; } };
+if (import.meta.env.DEV) window.__moh = { go, home, ui, store, input, get ride() { return ride; }, get earth() { return earth; }, camera, renderer, get dpr() { return dpr; }, frame, grade, film, shot(w, h) { const o = dpr; dpr = 1; camera.aspect = w / h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h); ride.update(0.0001, T, camera, input, calm); composer.render(0); const u = canvas.toDataURL('image/webp', .9); dpr = o; size(); return u; } };

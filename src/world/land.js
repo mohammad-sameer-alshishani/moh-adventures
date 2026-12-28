@@ -3,6 +3,8 @@ import { SIZE, LENGTH, T0, T1, ROUTE, at, setRoute } from './path.js';
 import { U, mat, bakeQuad } from './sky.js';
 
 export const L = { uH: { value: null }, uN: { value: null }, uI: { value: null }, uSh: { value: null }, uD: { value: null } };
+// The three lit pictures nearest to the rider in the tunnel: middle, half of the width as a vector, half of the height. The floor traces rays to them.
+export const PICS = { pA: { value: null }, pB: { value: null }, pD: { value: null }, pC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, pR: { value: [0, 1, 2].map(() => new THREE.Vector3(1, 0, 0)) }, pH: { value: [0, 0, 0] } };
 const col = () => ({ value: new THREE.Color() });
 export const PAL = { gA: col(), gB: col(), dirt: col(), rA: col(), rB: col(), rC: col(), uSnow: { value: 900 }, uStrata: { value: 0 }, uGrass: { value: 1 } };
 export const SCENES = {
@@ -116,14 +118,20 @@ const kept = {}, once = (k, f) => kept[k] ??= f();
 export function makeRoad() {
   const g = new THREE.Group(); const RAILS = ROUTE.rails(LENGTH, T0, T1); g.renderOrder = -2;
   const road = new THREE.Mesh(strip(2, LENGTH - 2, 1.5, [[-5.6, -.75], [-4.5, -.08], [-3.9, .02], [-1.8, .05], [0, .07], [1.8, .05], [3.9, .02], [4.5, -.08], [5.6, -.75]]), once('road', () => mat({
-    uniforms: { ...L, ...PAL }, side: THREE.DoubleSide, vertexShader: LV,
-    fragmentShader: HGL + TUN + `uniform vec3 dirt; varying vec3 vW,vL; varying vec2 vN; void main(){ float u=vL.x,s=vL.z; vec4 a=texture2D(uGround,vec2(u,s)*.9),b=texture2D(uGround,vec2(u,s)*.13); float m=texture2D(uNoise,vec2(u*.03,s*.011)).r,fi=texture2D(uNoise,vec2(u,s)*.23).b;
+    uniforms: { ...L, ...PAL, ...PICS }, side: THREE.DoubleSide, vertexShader: LV,
+    fragmentShader: HGL + TUN + `uniform vec3 dirt,pC[3],pR[3]; uniform float pH[3]; uniform sampler2D pA,pB,pD; varying vec3 vW,vL; varying vec2 vN;
+    #define PIC(i,T) if(pH[i]>0.){ vec3 N=vec3(-pR[i].z,0.,pR[i].x); float q=dot(pC[i]-vW,N)/dot(R,N); if(q>0.){ vec3 h=vW+R*q-pC[i]; vec2 k=vec2(dot(h,pR[i])/dot(pR[i],pR[i]),h.y/pH[i]); float e=.02+q*soft; c+=textureLod(T,clamp(k*.5+.5,0.,1.),2.+soft*14.).rgb*smoothstep(1.+e,1.-e,abs(k.x))*smoothstep(1.+e,1.-e,abs(k.y)); } }
+    // A ray from the eye bounces off the wet floor: does it meet a photo or a lamp?
+    vec3 traced(vec3 R,vec3 T,float s,float u,float soft){ vec3 c=vec3(0.); PIC(0,pA) PIC(1,pB) PIC(2,pD) if(R.y>.01){ float q=6.02/R.y,z=s+dot(R,T)*q-T0,x=u+dot(R,vec3(-T.z,0.,T.x))*q,e=.05+q*soft; z=abs(fract(z/22.)-.5)*22.; c+=vec3(5.,3.3,1.8)*smoothstep(.18+e,.18-e*.5,abs(x))*smoothstep(.85+e*2.,.85-e*2.,z)*step(q,150.)*.18/(.18+e*.5); } return c; }
+    void main(){ float u=vL.x,s=vL.z; vec4 a=texture2D(uGround,vec2(u,s)*.9),b=texture2D(uGround,vec2(u,s)*.13); float m=texture2D(uNoise,vec2(u*.03,s*.011)).r,fi=texture2D(uNoise,vec2(u,s)*.23).b;
       float g=.105+.05*(a.r-.5)+.05*(m-.5)+.04*(b.r-.5); g*=1.-.16*(exp(-pow((abs(abs(u)-1.85)-.8)*2.2,2.))); vec4 ck=texture2D(uRock,vec2(u,s)*.09); g*=mix(.8,1.,smoothstep(.17,.3,ck.r)); vec3 c=vec3(g,g*.985,g*.96);
       float wear=smoothstep(.28,.5,fi+a.r*.25); float dash=step(fract(s/12.),.38)*smoothstep(.09,.06,abs(u)); float ed=smoothstep(.08,.05,abs(abs(u)-3.55)); c=mix(c,vec3(.62,.6,.55),max(dash,ed)*wear*.9);
       float e=smoothstep(3.75,4.15,abs(u)+(fi-.5)*.9); c=mix(c,(s>T0-4.&&s<T1+4.)?vec3(.085,.08,.074)*(.6+.8*a.r):dirt*dirt*(.5+.9*a.r),e);
       vec3 n=normalize(vec3(-(a.g*2.-1.)*.25,1.,-(a.b*2.-1.)*.25)); float in_=(s>T0&&s<T1)?1.:0.,d=dayIn(s);
       vec3 o=lit(c,n,shadowAt(vW.xz),.95,vW); vec3 V=normalize(cameraPosition-vW),R=reflect(-V,normalize(n+vec3(0.,1.5,0.))); float F=pow(1.-max(dot(V,vec3(0,1,0)),0.),5.); o+=skyBase(R)*F*.22*(1.-e); o=fogged(o,vW);
-      vec3 t=c*(lamps(s,u,0.,vec3(0.,1.,0.))*1.6+headLight(vW,n)*1.4+vec3(.03,.025,.02))+vec3(1.,.66,.34)*F*.10; t+=c*(uAmb+uSunCol*.2)*d; gl_FragColor=vec4(mix(o,t,in_),1.); }`
+      vec3 t=c*(lamps(s,u,0.,vec3(0.,1.,0.))*1.6+headLight(vW,n)*1.4+vec3(.03,.025,.02)); t+=c*(uAmb+uSunCol*.2)*d;
+      if(in_>.5){ vec3 da=dFdx(vW)*dFdy(vL.x)-dFdy(vW)*dFdx(vL.x); float ds=dFdx(vL.z)*dFdy(vL.x)-dFdy(vL.z)*dFdx(vL.x); vec3 T=normalize(da*sign(ds)); float wet=smoothstep(.34,.56,m*.6+fi*.3+(1.-a.r)*.2)*(1.-e*.6),soft=mix(.05,.008,wet),Fr=.05+.95*pow(1.-max(V.y,0.),4.); vec2 j=(a.gb-.5)*mix(.16,.022,wet); vec3 r=vec3(0.);
+        for(int i=0;i<3;i++){ vec3 nn=normalize(vec3(j.x,1.,j.y)*vec3(1.,1.,1.)+vec3(b.g-.5,0.,b.b-.5)*soft*float(i)*1.6); vec3 Q=reflect(-V,nn); Q.y=abs(Q.y); r+=traced(Q,T,s,u,soft); } t+=(min(r/3.,vec3(4.))+vec3(1.,.66,.34)*.05)*Fr*mix(.55,1.5,wet); } gl_FragColor=vec4(mix(o,t,in_),1.); }`
   }))); road.frustumCulled = false; g.add(road);
   const arch = []; for (const h of [-1.2, .6, 1.5, 2.4]) arch.push([-5.2, h, 1, 0]); for (let i = 1; i < 20; i++) { const a = Math.PI * (1 - i / 20); arch.push([Math.cos(a) * 5.2, 2.4 + Math.sin(a) * 4.2, -Math.cos(a), -Math.sin(a)]); } for (const h of [2.4, 1.5, .6, -1.2]) arch.push([5.2, h, -1, 0]);
   const wob = (s, i) => { const e = Math.min(1, Math.max(0, Math.min(s - T0, T1 - s) / 8)); return e * (Math.sin(s * .5 + i * .8) * .025); };

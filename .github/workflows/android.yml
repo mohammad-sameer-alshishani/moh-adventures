@@ -13,10 +13,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35]
+        api: [35]
         part: [pick, album, back, share, life]
+        gpu: [swiftshader_indirect]
         include:
-          - { api: 30, part: old }
+          - { api: 34, part: life, gpu: swangle_indirect }
+          - { api: 34, part: life, gpu: lavapipe }
+          - { api: 34, part: life, gpu: guest }
+          - { api: 34, part: life, gpu: software }
+          - { api: 30, part: old, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,10 +44,10 @@ jobs:
           cores: 4
           ram-size: 3072M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
           script: node tools/android-test.mjs ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.api }}-${{ matrix.part }}
+          name: shots-${{ matrix.api }}-${{ matrix.part }}-${{ matrix.gpu }}
           path: shots

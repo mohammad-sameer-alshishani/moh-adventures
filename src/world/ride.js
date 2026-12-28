@@ -7,6 +7,7 @@ import { makeBike } from './bike.js';
 import { makeBoards } from './boards.js';
 import { makeGallery } from './gallery.js';
 import { makeEngine } from './engine.js';
+import { groom, feathers } from './bird.js';
 const BACK = 4.5; // m/s, the fastest it rolls backwards
 
 export async function createRide(renderer, quality, base, step, kind, first, colour) {
@@ -14,10 +15,20 @@ export async function createRide(renderer, quality, base, step, kind, first, col
   const scene = new THREE.Scene(), sky = makeSky(), land = makeTerrain(quality), sea = makeSea(), plants = makePlants(renderer, quality); let road = makeRoad(); step();
   scene.add(sky, land, road, plants, sea);
 
-  // birds riding the thermals over the valley
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .5, -.35, .04, 0, 0, 0, -.45, 0, 0, .5, 0, 0, -.45, .35, .04, 0, -.35, .04, .12, -1.5, 0, -.25, -.35, .04, -.2, .35, .04, .12, .35, .04, -.2, 1.5, 0, -.25], 3));
-  const birds = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: U.uTime, c: U.uHor }, vertexShader: 'uniform float uTime; void main(){ vec3 p=position; float f=sin(uTime*7.+instanceMatrix[3].x*.7)*step(0.,sin(uTime*.6+instanceMatrix[3].z*.3)); p.y+=abs(p.x)*f*.45; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(p,1.); }', fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor=vec4(c*.12+.006,1.); }' }), 16);
+  // birds riding the thermals over the valley: the same bird with fewer feathers, drawn sixteen times in one go
+  const birds = new THREE.InstancedMesh(groom(false), feathers(new THREE.Vector4(0, 0, 0, 1)), 16);
   birds.frustumCulled = false; scene.add(birds); const bm = new THREE.Object3D();
+  // and one eagle that keeps the rider company for a while, then climbs away
+  const beat = new THREE.Vector4(0, 0, 0, 1), eagle = new THREE.Mesh(groom(true), feathers(beat)), E = { p: new THREE.Vector3(), v: new THREE.Vector3(1, 0, 0), was: new THREE.Vector3(), far: 1, w: 0, turn: 0, on: false }, eT = new THREE.Vector3(), eF = new THREE.Vector3(), eR = new THREE.Vector3(), eU = new THREE.Vector3(), eM = new THREE.Matrix4(), eQ = new THREE.Quaternion(); eagle.frustumCulled = false; eagle.visible = false; scene.add(eagle);
+  function fly1(dt, t, calm) { // called with o: the rider's place on the road
+    const away = U.uNight.value || st.intro > .1 || (st.s > T0 - 110 && st.s < T1 + 10) || (t + 10) % 75 > 45; E.far += ((away ? 1 : 0) - E.far) * (1 - Math.exp(-dt * (away ? .5 : .8))); eagle.visible = E.far < .97 && !U.uNight.value && !(st.s > T0 && st.s < T1); if (!eagle.visible) { E.on = false; return; }
+    const slow = Math.max(0, 1 - Math.abs(st.v) / 12), R = 3 + 9 * slow; E.w += dt * (.35 + .3 * slow); const l = hAt(o.x + o.tz * 40, o.z - o.tx * 40), r = hAt(o.x - o.tz * 40, o.z + o.tx * 40), side = (l < r ? -1 : 1) * (6.5 + Math.cos(E.w) * R), ahead = 19 + 5 * slow + Math.sin(E.w) * R;
+    eT.set(o.x + o.tx * ahead - o.tz * side, 0, o.z + o.tz * ahead + o.tx * side); eT.y = Math.max(o.y + o.ty * ahead + 4.6 + 1.2 * slow + Math.sin(E.w * .7) * .9, hAt(eT.x, eT.z) + 3) + E.far * 60;
+    if (!E.on) { E.on = true; E.p.copy(eT); } E.was.copy(E.p); E.p.addScaledVector(eF.set(o.tx, o.ty, o.tz), st.v * dt).lerp(eT, 1 - Math.exp(-dt * 1.4)); if (dt > 0) E.v.lerp(eT.copy(E.p).sub(E.was).divideScalar(dt), 1 - Math.exp(-dt * 5));
+    // it looks where it flies, and leans into its turns: the pose is turned towards the new one along the shortest arc
+    eF.copy(E.v); if (eF.lengthSq() < .5) eF.set(o.tx, 0, o.tz); eF.y *= .6; eF.normalize(); eR.set(eF.z, 0, -eF.x).normalize(); eU.set(0, 0, 1).applyQuaternion(eagle.quaternion); const bend = eU.x * eF.z - eU.z * eF.x; E.turn += (Math.max(-.75, Math.min(.75, bend * 5)) - E.turn) * (1 - Math.exp(-dt * 2)); eU.crossVectors(eF, eR); eQ.setFromRotationMatrix(eM.makeBasis(eR, eU, eF)).multiply(bq.setFromAxisAngle(Z, E.turn)); eagle.quaternion.slerp(eQ, 1 - Math.exp(-dt * 3.5)); eagle.position.copy(E.p);
+    const work = away || Math.sin(t * .55) > .62 ? 1 : 0; beat.y += ((calm ? .04 : work ? .62 : .035) - beat.y) * (1 - Math.exp(-dt * 2.2)); beat.x += dt * (1.6 + 9 * Math.min(1, beat.y * 1.7)); beat.z += (.25 * (1 - work) + .1 * Math.sin(t * .8) - beat.z) * (1 - Math.exp(-dt * 2)); beat.w += (sunny(E.p) - beat.w) * (1 - Math.exp(-dt * 3));
+  }
   // fireflies, only at night
   const fp = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) fp.set([Math.random() * 60, Math.random() * 3.2, Math.random() * 60], i * 3);
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
@@ -39,7 +50,7 @@ export async function createRide(renderer, quality, base, step, kind, first, col
   const gallery = makeGallery(quality ? 2400 : 2000, () => st.exposure); scene.add(gallery.group);
   const FRESH = { s: START, v: 0, keep: 0, rest: 0, intro: 1, roll: 0, steer: 0, board: -1, shot: null, aim: 0, hold: false, lx: 0, ly: 0 }, st = { ...FRESH, exposure: 1, tall: 0, engine };
   const o = {}, a = {}, cam0 = new THREE.Vector3(), look0 = new THREE.Vector3(), cam1 = new THREE.Vector3(), eye0 = new THREE.Vector3(), look1 = new THREE.Vector3(), ray = new THREE.Raycaster();
-  const ease = t => t * t * (3 - 2 * t);
+  const ease = t => t * t * (3 - 2 * t), FL = new THREE.Vector3(), FM = { move: new THREE.Vector3(), right: new THREE.Vector3() };
   return {
     scene, near, eye, st, count: gallery.count,
     async route(id) { // swap the whole landscape
@@ -50,6 +61,11 @@ export async function createRide(renderer, quality, base, step, kind, first, col
     pickBoard(ndc, camera) { ray.setFromCamera(ndc, camera); return boards.pick(ray); },
     jump(k) { st.lx = st.ly = 0; st.s = { road: START, tunnel: T0 - 45, end: END }[k]; st.v = st.keep = 0; st.intro = 0; st.aim = 0; },
     pick(ndc, camera) { if (!gallery.count()) return -1; ray.setFromCamera(ndc, camera); return gallery.pick(ray); },
+    // For the film pass: how the rider moves, and where the strong light is. Inside the tunnel that is its far end.
+    film(camera) {
+      at(st.s, o); FM.move.set(o.tx, o.ty, o.tz).multiplyScalar(st.intro > .02 ? 0 : st.v); FM.right.set(-o.tz, 0, o.tx); FM.tunnel = st.s > T0 && st.s < T1; const y = U.uSun.value.y;
+      if (FM.tunnel) { at(T1 + 2, a); FL.set(a.x, a.y + 3, a.z); const d = T1 - st.s; FM.power = .55 * Math.max(0, 1 - d / 120); FM.low = .55; } else { FL.copy(camera.position).addScaledVector(U.uSun.value, 3000); FM.power = U.uNight.value ? 0 : .14 + .16 * Math.max(0, 1 - y / .5); FM.low = 2.7; } FM.light = FL; return FM;
+    },
     inTunnel: () => st.s > T0 && st.s < T1, deep: () => Math.min(1, Math.max(0, Math.min(st.s - T0, T1 - st.s) / 14)),
     update(dt, t, camera, input, calm) {
       U.uTime.value = t; if (calm) st.intro = 0; else if (st.intro > 0) st.intro = Math.max(0, st.intro - dt / 7 * (input.throttle > 0 ? 4 : 1));
@@ -78,17 +94,17 @@ export async function createRide(renderer, quality, base, step, kind, first, col
       { const pull = th > 0 ? 1 : th < 0 ? -1 : st.keep > 0 ? st.v < Math.min(st.keep, max) - .6 ? .85 : .22 + .3 * Math.max(0, st.v) / 31 : 0; engine.on ||= st.intro < .12; engine.update(dt, st.v, st.v < 0 ? 0 : pull); bike.brake(th < 0 && st.v >= 0 || st.hold); bike.roll(st.s - s0); }
       const show = 1 - Math.min(1, st.intro / .14); bike.group.visible = base0.visible = near.visible = show > 0; if (show) {
         bf.set(o.tx, o.ty * .8, o.tz).normalize(); br.set(-o.tz, 0, o.tx); bu.crossVectors(br, bf); bmx.makeBasis(br, bu, bf.clone().negate()); bike.group.quaternion.setFromRotationMatrix(bmx).multiply(bq.setFromAxisAngle(Z, -st.roll * 1.05)); const tall = st.tall; eye.copy(camera, false); eye.near = .025; eye.far = 40; eye.updateProjectionMatrix();
-        bike.group.position.copy(cam1).addScaledVector(bu, (.035 - .135 * tall) - (1 - ease(show)) * .5 + (calm ? 0 : Math.sin(t * 61) * .0007 * Math.min(1, Math.abs(st.v) / 6))).addScaledVector(bf, .36 * tall); bike.top.position.set(0, .135 * tall, .36 * tall); for (const o of bike.sleeves) { o.visible = tall > .03; o.scale.z = Math.max(.03, tall); }
+        bike.group.position.copy(cam1).addScaledVector(bu, (.035 - .135 * tall) - (1 - ease(show)) * .5 + (calm ? 0 : Math.sin(t * 61) * .0007 * Math.min(1, Math.abs(st.v) / 6))).addScaledVector(bf, .36 * tall); bike.top.position.set(0, .135 * tall, .36 * tall);
         base0.position.set(cam1.x, o.y, cam1.z).addScaledVector(bf, .36 * tall); base0.quaternion.setFromRotationMatrix(bmx); hard.material.opacity = U.uNight.value ? 0 : .62 * lightK; soft.material.opacity = 1 - .25 * lightK;
-        st.steer += (Math.max(-.2, Math.min(.2, curve * 1.1)) - st.steer) * (1 - Math.exp(-dt * 4)); bike.bars.rotation.set(0, -st.steer, 0);
+        st.steer += (Math.max(-.2, Math.min(.2, curve * 1.1)) - st.steer) * (1 - Math.exp(-dt * 4)); bike.bars.rotation.set(0, -st.steer, 0); bike.pose(dt, { v: st.v, s: st.s, gear: engine.gear, brake: th < 0 && st.v > .5, still: st.intro <= .02 });
         const deep = inside ? Math.min(1, Math.max(0, Math.min(st.s - T0, T1 - st.s) / 14)) : 0; lightK += ((inside ? 0 : sunny(cam1)) - lightK) * (1 - Math.exp(-dt * 7)); bike.sun.intensity = bike.sunK * lightK * .4; bike.sun.position.copy(U.uSun.value).multiplyScalar(10).add(cam1); bike.sun.target.position.copy(cam1);
         const ph = ((st.s - T0) / 22 % 1 + 1) % 1; bike.lamp.intensity = deep * (.5 + 1.3 * Math.exp(-(((ph - .5) * 5) ** 2))); bike.lamp.target.position.copy(cam1); bike.lamp.position.copy(cam1).addScaledVector(bf, (.5 - ph) * 22).add(bu.multiplyScalar(4.6)); bike.fill.intensity = (1 - deep) * (U.uNight.value ? 5 : 1.9) + deep * .55; { const m = bike.mu; m.uR.value.copy(br); m.uB.value.set(o.tx, 0, o.tz); m.uS.value = st.s; m.uLat.value = u; m.uIn.value = st.s > T0 && st.s < T1 ? 1 : 0; m.uLitK.value = lightK; } near.environmentIntensity = 1 - deep * .9; bike.face.color.setScalar(U.uNight.value ? .75 : 1.5 - deep * .7);
         bike.speed(Math.round(Math.abs(st.v) * 3.6), ((st.s - START + 60) / 1000).toFixed(1), t, engine.gear, engine.rpm / 1000);
       }
       st.board = boards.update(st.s);
       gallery.update(st.s);
-      for (let i = 0; i < 16; i++) { const w = t * .16 + i * .23, r = 46 + (i % 5) * 9; bm.position.set(o.x + o.tz * 120 + o.tx * 190 + Math.cos(w) * r, o.y + 55 + (i % 4) * 5 + Math.sin(w * 2) * 5, o.z - o.tx * 120 + o.tz * 190 + Math.sin(w) * r); bm.rotation.set(0, -w, .3); bm.scale.setScalar(.8); bm.updateMatrix(); birds.setMatrixAt(i, bm.matrix); } birds.instanceMatrix.needsUpdate = true;
-      flies.visible = fly && !inside; flies.material.uniforms.y.value = o.y; land.userData.update(camera); if (sea.visible) sea.position.set(camera.position.x, 0, camera.position.z); plants.userData.update(camera);
+      for (let i = 0; i < 16; i++) { const w = t * .16 + i * .23, r = 46 + (i % 5) * 9; bm.position.set(o.x + o.tz * 120 + o.tx * 190 + Math.cos(w) * r, o.y + 55 + (i % 4) * 5 + Math.sin(w * 2) * 5, o.z - o.tx * 120 + o.tz * 190 + Math.sin(w) * r); bm.rotation.set(0, -w, .3); bm.scale.setScalar(1.15); bm.updateMatrix(); birds.setMatrixAt(i, bm.matrix); } birds.instanceMatrix.needsUpdate = true;
+      fly1(dt, t, calm); flies.visible = fly && !inside; flies.material.uniforms.y.value = o.y; land.userData.update(camera); if (sea.visible) sea.position.set(camera.position.x, 0, camera.position.z); plants.userData.update(camera);
     }
   };
 }

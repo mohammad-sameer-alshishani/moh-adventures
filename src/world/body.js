@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { jointed } from './limbs.js';
 // Everything on the bike that is not the cockpit: tank, seat, tail, wheels, engine, exhaust, and the rider. Seen when looking down, to the side or back.
 // Same space as bike.js: the eye is the origin, -Z is forward, the road is 1.5 m below.
 export const V = (x, y, z) => new THREE.Vector3(x, y, z), GROUND = -1.5;
@@ -123,13 +124,13 @@ export function makeBody(g, bars, pivot, m, outer, fine) {
 export function makeRider(g, m, fine, bike = true) {
   const D = THREE.DoubleSide, add = (geo, mt) => { const o = new THREE.Mesh(geo, mt); g.add(o); return o; }, M = (o) => new THREE.MeshStandardMaterial({ metalness: 0, roughness: .9, side: D, ...o });
   const jean = M({ map: weave('#33445e', '#8ba1c4', 1), bumpMap: fine, bumpScale: 1.4 }), boot = M({ color: '#1f1a17', roughness: .55, bumpMap: fine, bumpScale: 1 }), sole = M({ color: '#0c0c0c' }), seam = M({ color: '#b98a45', roughness: .8 });
-  const legs = bike ? { hip: V(.105, -.6, .13), mid: V(.2, -.585, -.09), knee: V(.262, -.62, -.29), calf: V(.262, -.83, -.17), ankle: V(.235, -1.03, .0) } : { hip: V(.1, -.62, .13), mid: V(.13, -.6, -.08), knee: V(.15, -.64, -.3), calf: V(.145, -.86, -.26), ankle: V(.14, -1.06, -.16) };
+  const legs = bike ? { hip: V(.105, -.6, .13), mid: V(.2, -.585, -.09), knee: V(.262, -.62, -.29), calf: V(.262, -.83, -.17), ankle: V(.235, -1.03, .0) } : { hip: V(.1, -.62, .13), mid: V(.13, -.6, -.08), knee: V(.15, -.64, -.3), calf: V(.145, -.86, -.26), ankle: V(.14, -1.06, -.16) }, moving = [];
   for (const s of [-1, 1]) {
     const q = p => V(p.x * s, p.y, p.z), { hip, mid, knee, calf, ankle } = legs, shin = knee.clone().add(V(.004, -.055, .0));
-    add(limb([q(hip), q(mid), q(knee), q(shin), q(calf), q(ankle)], [[.094, .098], [.084, .088], [.066, .07], [.064, .066], [.061, .064], [.054, .056]], { n: 26, m: 64, up: V(0, .8, .6), folds: .035, seed: s > 0 ? 1.1 : 1.45, ru: 5, rv: 12 }), jean);
-    const o = V(1, 0, 0).multiplyScalar(s * .088), line = [q(hip).add(o), q(mid).add(o.clone().multiplyScalar(.95)), q(knee).add(o.clone().multiplyScalar(.74))]; add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 40, .0016, 6), seam);
-    const a = q(ankle), f = (x, y, z) => a.clone().add(V(x * s, y, z)); add(limb([f(0, .06, .005), f(0, .0, .02), f(0, -.035, .018), f(.004, -.045, -.04), f(.008, -.058, -.115), f(.01, -.066, -.175), f(.01, -.07, -.205)], [[.057, .06], [.05, .054], [.043, .05], [.044, .042], [.047, .031], [.04, .024], [.018, .012]], { n: 22, m: 34, up: V(0, .55, -.83), ru: 3, rv: 5 }), boot);
-    add(limb([f(0, -.088, .06), f(.002, -.09, .0), f(.006, -.092, -.1), f(.01, -.09, -.2)], [[.034, .012], [.038, .012], [.049, .011], [.024, .009]], { n: 16, m: 16, pow: .5 }), sole); for (let i = 0; i < 5; i++) { const y = f(.004, -.004 - i * .011, -.035 - i * .021); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([y.clone().add(V(-.026, -.004, .008)), y.clone().add(V(0, .012 - i * .0012, 0)), y.clone().add(V(.026, -.004, .008))]), 12, .0021, 6), sole); }
+    const leg = limb([q(hip), q(mid), q(knee), q(shin), q(calf), q(ankle)], [[.094, .098], [.084, .088], [.066, .07], [.064, .066], [.061, .064], [.054, .056]], { n: 26, m: 64, up: V(0, .8, .6), folds: .035, seed: s > 0 ? 1.1 : 1.45, ru: 5, rv: 12 }), foot = new THREE.Group(), shoe = (geo, mt) => foot.add(new THREE.Mesh(geo.translate(-q(ankle).x, -ankle.y, -ankle.z), mt));
+    const o = V(1, 0, 0).multiplyScalar(s * .088), line = [q(hip).add(o), q(mid).add(o.clone().multiplyScalar(.95)), q(knee).add(o.clone().multiplyScalar(.74))]; const l = jointed([[leg, jean], [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 40, .0016, 6), seam]], q(hip), q(knee), q(ankle)); g.add(l.group); foot.position.copy(q(ankle)); foot.userData.keep = true; g.add(foot); moving.push({ leg: l, foot, side: s, hip: q(hip), ankle: q(ankle) });
+    const a = q(ankle), f = (x, y, z) => a.clone().add(V(x * s, y, z)); shoe(limb([f(0, .06, .005), f(0, .0, .02), f(0, -.035, .018), f(.004, -.045, -.04), f(.008, -.058, -.115), f(.01, -.066, -.175), f(.01, -.07, -.205)], [[.057, .06], [.05, .054], [.043, .05], [.044, .042], [.047, .031], [.04, .024], [.018, .012]], { n: 22, m: 34, up: V(0, .55, -.83), ru: 3, rv: 5 }), boot);
+    shoe(limb([f(0, -.088, .06), f(.002, -.09, .0), f(.006, -.092, -.1), f(.01, -.09, -.2)], [[.034, .012], [.038, .012], [.049, .011], [.024, .009]], { n: 16, m: 16, pow: .5 }), sole); for (let i = 0; i < 5; i++) { const y = f(.004, -.004 - i * .011, -.035 - i * .021); shoe(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([y.clone().add(V(-.026, -.004, .008)), y.clone().add(V(0, .012 - i * .0012, 0)), y.clone().add(V(.026, -.004, .008))]), 12, .0021, 6), sole); } pack(foot);
   }
   // the helmet is never seen from inside it, only its shadow on the road
   const top = new THREE.Group(); top.userData.keep = true; const wear = (geo, mt) => { const o = new THREE.Mesh(geo, mt); top.add(o); return o; };
@@ -138,5 +139,5 @@ export function makeRider(g, m, fine, bike = true) {
   const R = [[-.63, .16, .165, .125], [-.55, .15, .162, .12], [-.45, .125, .165, .118], [-.35, .1, .18, .122], [-.27, .085, .192, .12], [-.21, .08, .175, .1], [-.165, .082, .11, .078], [-.13, .078, .072, .066], [-.1, .072, .066, .062]].map(([y, z, w, d], j) => Array.from({ length: 36 }, (_, i) => { const a = i / 36 * TAU, c = Math.cos(a), s = Math.sin(a), f = 1 + .018 * Math.sin(a * 5 + j * 2.1) * (j < 6 ? 1 : 0); return V(Math.sign(c) * Math.abs(c) ** .8 * w * f, y + (s < 0 ? .0 : .02), z + Math.sign(s) * Math.abs(s) ** .85 * d * f); }));
   wear(skin(smooth(R, 40), { ru: 6, rv: 6 }), m.cloth); const zip = smooth(R, 40).slice(2, 38).map(r => r[27].clone().add(V(0, 0, -.002))); wear(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(zip), 80, .0022, 6), m.metal); for (const s of [22, 32]) wear(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(smooth(R, 40).slice(4, 28).map(r => r[s].clone())), 60, .0016, 6), m.accent);
   add(limb([V(-.14, -.6, .155), V(0, -.602, .04), V(.14, -.6, .155)], [[.012, .02], [.012, .02], [.012, .02]], { n: 10, m: 20, pow: .5 }), boot);
-  g.add(pack(top)); return top; // the upper body is a part of its own: it stays under the eyes when the bike is drawn further ahead on an upright phone
+  g.add(pack(top)); top.userData.legs = moving; return top; // the upper body is a part of its own: it stays under the eyes when the bike is drawn further ahead on an upright phone
 }

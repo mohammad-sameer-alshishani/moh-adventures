@@ -114,7 +114,9 @@ export class UI {
     d = this.dialog('done', out ? 'انتشرت' : 'انحفظت', svg, h('h2', {}, out ? 'انتشرت' : 'انحفظت'), h('p', {}, out ? `«${e.title}» بتظهر للكل خلال دقيقة أو ثنتين.` : `«${e.title}» على جهازك. بتقدر تنشرها للكل وقت ما بدك.`), h('button', { class: 'go', onclick: () => { d.close(); this.cb.open(e, true, tun ? 'tunnel' : undefined); } }, tun ? 'شوفها بنفق الصور' : 'شوفها'), h('div', { class: 'hb' }, out && h('button', { class: 'pill', onclick: () => this.share(e) }, icon('share'), 'ابعت الرابط'), h('button', { class: 'pill', onclick: () => d.close() }, 'تمام')));
   }
   // What came from the phone's share menu: the link of an album, or photos for a new entry or one that is already there.
-  shared({ files, text }) {
+  // While something is being saved it waits its turn, so it is neither lost nor mixed into that.
+  async shared(x) {
+    await this.opening; const { files, text } = x; if (this.desk?.busy()) { (this.late ??= []).push(x); return this.toast('وصلت. بنفتحها أول ما يخلص الحفظ.'); }
     if (!files.length && text) { const { link, why } = albumLink(text); if (!link) return this.toast(why, true); return this.desk ? this.desk.link(link) : this.studio('ride', null, null, 'add', { link }); }
     if (!files.length) return this.toast('ما وصلت ولا صورة. جرب شاركها مرة ثانية.', true); if (this.desk) return this.desk.add(files); const own = store.entries.filter(e => !e.sample); if (!own.length) return this.studio('ride', null, files);
     let d; const to = e => { d.close(); this.studio(e?.type || 'ride', e, files); }, n = files.length;
@@ -122,5 +124,7 @@ export class UI {
       h('ul', { class: 'rows' }, own.map(e => h('li', {}, h('button', { onclick: () => to(e) }, this.thumb(e), h('span', {}, h('b', {}, e.title), h('small', {}, [TYPES[e.type], day(e.date)].filter(Boolean).join('، '))))))));
     d.dataset.keep = 1;
   }
-  async studio(type, edit, files, tab, o) { this.setCruise(false); motor(null); try { (await import('./studio.js')).openStudio(this, type, edit, files, tab, o); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
+  free() { this.desk = null; const l = this.late; this.late = null; if (l) setTimeout(async () => { document.querySelector('.done[open]')?.close(); for (const x of l) await this.shared(x); }); }
+  studio(...a) { return this.opening = this.open1(...a); }
+  async open1(type, edit, files, tab, o) { this.setCruise(false); motor(null); try { (await import('./studio.js')).openStudio(this, type, edit, files, tab, o); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
 }

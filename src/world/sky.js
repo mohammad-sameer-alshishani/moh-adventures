@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import { AIR, bakeAir } from './air.js';
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), f = x => ({ value: x });
 // One set of light uniforms shared by every material in the ride, so everything sits in the same air.
 export const U = {
   uSun: v3(0, 1, 0), uSunCol: v3(), uZen: v3(), uHor: v3(), uGlow: v3(), uAmb: v3(), uBounce: v3(),
   uFog: f(.0006), uNight: f(0), uTime: f(0), uCloud: f(.5), uHeadP: v3(), uHeadD: v3(0, 0, -1), uHead: f(0),
-  uNoise: f(null), uRock: f(null), uGround: f(null), uTT: { value: new THREE.Vector2() }, uSea: f(-1e4), uFill: f(0)
+  uNoise: f(null), uRock: f(null), uGround: f(null), uTT: { value: new THREE.Vector2() }, uSea: f(-1e4), uFill: f(0), ...AIR
 };
 export const COMMON = /* glsl */`
-uniform vec3 uSun,uSunCol,uZen,uHor,uGlow,uAmb,uBounce,uHeadP,uHeadD; uniform float uFog,uNight,uTime,uCloud,uHead,uSea,uFill; uniform vec2 uTT; uniform sampler2D uNoise,uRock,uGround;
-vec3 skyBase(vec3 d){ float y=max(d.y,0.); vec3 c=mix(uHor,uZen,pow(1.-exp(-y*3.4),.75)); float m=max(dot(d,uSun),0.); return c+uGlow*(pow(m,5.)*.3+pow(m,40.)*.7)*exp(-y*2.2); }
+uniform vec3 uSun,uSunCol,uZen,uHor,uGlow,uAmb,uBounce,uHeadP,uHeadD; uniform float uFog,uNight,uTime,uCloud,uHead,uSea,uFill; uniform float uAir; uniform vec2 uTT; uniform sampler2D uNoise,uRock,uGround,uAirT;
+vec3 skyBase(vec3 d){ float y=max(d.y,0.); vec3 c=mix(uHor,uZen,pow(1.-exp(-y*3.4),.75)); if(uAir>0.) c=mix(c,textureLod(uAirT,vec2(dot(d.xz,uSun.xz)/(length(d.xz)*length(uSun.xz)+1e-5)*.5+.5,sqrt(y)),0.).rgb,uAir); float m=max(dot(d,uSun),0.); return c+uGlow*(pow(m,5.)*.3+pow(m,40.)*.7)*exp(-y*2.2); }
 vec3 fogged(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float l=length(v); v/=max(l,.001); float hf=exp(-max(w.y-110.,0.)*.004); float k=1.-exp(-pow(l*uFog*mix(.5,1.35,hf),1.3)); return mix(c,skyBase(normalize(vec3(v.x,abs(v.y)*.4+.03,v.z))),k); }
 vec3 headLight(vec3 w,vec3 n){ vec3 v=w-uHeadP; float l=length(v); v/=max(l,.01); float c=dot(v,uHeadD); return uHead*vec3(1.,.92,.78)*(smoothstep(.80,.985,c)+smoothstep(.55,.9,c)*.12)*(max(dot(n,-v),0.)*.75+.25)/(1.+l*.06+l*l*.0011); }
 vec3 lit(vec3 a,vec3 n,float sh,float ao,vec3 w){ float cs=mix(1.,smoothstep(.28,.62,texture2D(uNoise,w.xz*.00042+uTime*.0011).r),uCloud*.65);
@@ -28,7 +29,9 @@ export function setTime(name, az = 2.5) {
   const t = TIMES[name] || TIMES.day, e = t.el * Math.PI / 180;
   U.uSun.value.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e));
   for (const [k, u] of [['sun', 'uSunCol'], ['zen', 'uZen'], ['hor', 'uHor'], ['glow', 'uGlow'], ['amb', 'uAmb'], ['bounce', 'uBounce']]) U[u].value.fromArray(t[k]);
-  U.uFog.value = t.fog; U.uNight.value = t.night; U.uCloud.value = t.cloud; return t;
+  U.uFog.value = t.fog; U.uNight.value = t.night; U.uCloud.value = t.cloud; U.uAir.value = t.night ? 0 : t.el > 30 ? .85 : .4;
+  // With a low sun the light is worked out for a few minutes later than the shadows are, when the air turns it orange.
+  if (!t.night) { const l = c => c[0] * .3 + c[1] * .59 + c[2] * .11, h = l(t.hor), z = l(t.zen); bakeAir(t.el > 30 ? e : e * .2, y => h + (z - h) * Math.pow(1 - Math.exp(-y * 3.4), .75), t.el > 30 ? 1 : 2.4); } return t;
 }
 
 const FULL = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
