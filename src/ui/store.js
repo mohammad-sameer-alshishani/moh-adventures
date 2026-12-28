@@ -1,6 +1,6 @@
 import { inApp } from './app.js';
 import { allDrafts } from './drafts.js';
-export const store = { drafts: new Map(), server: new Map(), entries: [], base: './', bike: 'gixxer', colour: 'black', live: new Map(), unsaved: new Set() };
+export const store = { drafts: new Map(), server: new Map(), entries: [], base: './', bike: 'gixxer', colour: 'black', live: new Map(), unsaved: new Set(), halves: new Map() };
 export async function loadEntries(base) {
   store.base = base; let d; try { const r = await fetch(base + 'content/entries.json', { cache: 'no-cache' }); if (!r.ok) throw Error('entries ' + r.status); d = await r.json(); if (inApp) localStorage.setItem('moh-last', JSON.stringify(d)); }
   catch (e) { d = inApp && JSON.parse(localStorage.getItem('moh-last')); if (!d) throw e; } // the app still opens with no internet

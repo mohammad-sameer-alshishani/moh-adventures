@@ -3,6 +3,7 @@ import { START, T0, T1, END, ROUTE } from '../world/path.js';
 import { setSound, muted, motor, sound } from './sound.js';
 import { canEdit, inApp, shareLink, albumThumb } from './app.js';
 import { albumLink } from './album.js';
+import { halfFiles } from './half.js';
 import { drawing, lines, stats } from './track.js';
 const $ = id => document.getElementById(id);
 
@@ -119,13 +120,19 @@ export class UI {
   async shared(x) {
     await this.opening; const { files, text } = x; if (this.desk?.busy()) { (this.late ??= []).push(x); return this.toast('وصلت. بنفتحها أول ما يخلص الحفظ.'); }
     if (!files.length && text) { const { link, why } = albumLink(text); if (!link) return this.toast(why, true); return this.desk ? this.desk.link(link) : this.studio('ride', null, null, 'add', { link }); }
-    if (!files.length) return this.toast('ما وصلت ولا صورة. جرب شاركها مرة ثانية.', true); if (this.desk) return this.desk.add(files); const own = store.entries.filter(e => !e.sample); if (!own.length) return this.studio('ride', null, files);
+    if (!files.length) return this.toast('ما وصلت ولا صورة. جرب شاركها مرة ثانية.', true); if (this.desk) return this.desk.add(files);
+    // The phone closed the app while its photos were being chosen: they go to where they were wanted.
+    const halves = [...store.halves.values()], here = halves.find(x => x.picking && Date.now() - x.at < 36e5); if (here) return this.resume(here, files); const open = halves.filter(x => !x.edit && !x.empty), own = store.entries.filter(e => !e.sample); if (!own.length && !open.length) return this.studio('ride', null, files);
     let d; const to = e => { d.close(); this.studio(e?.type || 'ride', e, files); }, n = files.length;
     d = this.dialog('drawer', 'لوين هالصور؟', h('header', {}, h('h2', {}, 'لوين هالصور؟'), this.closeB(() => d)), h('div', { class: 'where2' }, h('p', {}, n === 1 ? 'وصل ملف واحد.' : n === 2 ? 'وصل ملفين.' : n < 11 ? `وصلت ${n} ملفات.` : `وصل ${n} ملف.`), h('button', { class: 'go', onclick: () => to(null) }, 'ضيفها جديدة'), h('p', {}, 'أو حطها على وحدة موجودة:')),
-      h('ul', { class: 'rows' }, own.map(e => h('li', {}, h('button', { onclick: () => to(e) }, this.thumb(e), h('span', {}, h('b', {}, e.title), h('small', {}, [TYPES[e.type], day(e.date)].filter(Boolean).join('، '))))))));
+      h('ul', { class: 'rows' }, open.map(x => h('li', {}, h('button', { onclick: () => { d.close(); this.resume(x, files); } }, h('span', {}, h('b', {}, x.name), h('small', {}, 'لسا ما خلصت'))))), own.map(e => h('li', {}, h('button', { onclick: () => to(e) }, this.thumb(e), h('span', {}, h('b', {}, e.title), h('small', {}, [TYPES[e.type], day(e.date)].filter(Boolean).join('، '))))))));
     d.dataset.keep = 1;
   }
   free() { this.desk = null; const l = this.late; this.late = null; if (l) setTimeout(async () => { document.querySelector('.done[open]')?.close(); for (const x of l) await this.shared(x); }); }
+  resume(x, files) { return this.studio(x.s.type, x.edit ? store.entries.find(e => e.id === x.id) : null, files, 'add', { half: x }); }
   studio(...a) { return this.opening = this.open1(...a); }
-  async open1(type, edit, files, tab, o) { this.setCruise(false); motor(null); try { (await import('./studio.js')).openStudio(this, type, edit, files, tab, o); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
+  async open1(type, edit, files, tab, o = {}) {
+    this.setCruise(false); motor(null);
+    // Something that was not finished comes back as it was, also when its trip is opened again to be changed. It is never published by itself.
+    try { const { openStudio } = await import('./studio.js'), half = o.half || edit && store.halves.get(edit.id); if (half) o = { ...o, auto: false, half, moved: o.moved || half.moved, had: await halfFiles(half.id) }; openStudio(this, type, edit, files, tab, o); } catch (e) { console.error(e); this.toast('ما قدرنا نفتح صفحة الإضافة. حدّث الصفحة وجرب.', true); } }
 }

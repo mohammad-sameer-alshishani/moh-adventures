@@ -13,6 +13,7 @@ import { store, loadEntries, resolveMedia } from './ui/store.js';
 import { lines } from './ui/track.js';
 import { inApp, onShared, takeShared } from './ui/app.js';
 import { loadKey } from './ui/github.js';
+import { loadHalves } from './ui/half.js';
 import '@fontsource/rakkas/arabic-400.css'; import '@fontsource/rakkas/latin-400.css';
 import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'; import '@fontsource/ibm-plex-sans-arabic/latin-400.css'; import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'; import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 import './style.css';
@@ -51,7 +52,7 @@ async function start() {
 // In the app nothing 3D is built until it is asked for.
 async function startApp() {
   ui.enterLobby((await import('./ui/lobby.js')).openLobby(ui)); try { await loadEntries(BASE); } catch (e) { console.error(e); return ui.lobby.failed(); }
-  await loadKey().catch(e => console.warn('key', e)); ui.lobby.loaded(); up(); loop(); onShared(l => ui.shared(l)); takeShared().then(l => l && ui.shared(l)).catch(console.warn); const e = fromHash(); if (e) go(e, false);
+  await loadKey().catch(e => console.warn('key', e)); await loadHalves().catch(e => console.warn('half', e)); ui.lobby.loaded(); up(); loop(); onShared(l => ui.shared(l)); takeShared().then(l => l && ui.shared(l)).catch(console.warn); const e = fromHash(); if (e) go(e, false);
 }
 const bringEarth = () => bringEarth.p ??= Promise.all([createEarth(renderer, BASE, () => { }), document.fonts.load('48px Rakkas', 'مغامرات').catch(() => { })]).then(([e]) => { earth = e; earth.setPins(store.entries.filter(x => x.lat != null)); }).catch(e => { bringEarth.p = null; throw e; });
 async function globe() { if (busy) return; busy = true; ui.wait(true, 'عم نجهز الكوكب'); try { await bringEarth(); rp.scene = earth.scene; ui.lobby.hide(); ui.home(); warm = 0; } catch (e) { console.error(e); ui.toast('ما قدرنا نحمل الكوكب. تأكد من النت وجرب مرة ثانية.', true); } finally { ui.wait(false); busy = false; } }
