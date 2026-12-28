@@ -10,8 +10,9 @@ const ver = Number(navigator.userAgent.match(/MohAdventuresApp\/(\d+)/)?.[1]) ||
 export const canListen = demo || ver > 2, canPaste = demo || ver > 2;
 export const canEdit = () => inApp || import.meta.env.DEV || store.drafts.size > 0;
 
-let port, n = 0; const open = new Map(), on = {}; let up; const ready = new Promise(r => { up = r; });
-const plug = p => { port = p; p.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { open.get(m.id)?.(m); open.delete(m.id); } else on[m.ev]?.(m); }; up(); };
+// early: what the phone said before the page was ready to hear it
+let port, n = 0; const open = new Map(), on = {}, early = []; let up; const ready = new Promise(r => { up = r; });
+const plug = p => { port = p; p.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { open.get(m.id)?.(m); open.delete(m.id); } else if (on[m.ev]) on[m.ev](m); else early.push(m); }; up(); };
 // Only the app itself can send a message with no window behind it; a video frame inside the page cannot.
 if (inApp) addEventListener('message', e => { if (e.data === 'moh-port' && e.source === null && e.ports[0]) plug(e.ports[0]); });
 if (demo) window.__plug = plug;
@@ -40,4 +41,4 @@ export const shareLink = (title, url) => ask('share', { title, url });
 export const key = { get: async () => (await ask('key.get')).key || null, set: k => ask('key.set', { key: k }), drop: () => ask('key.drop') };
 // null: opened normally. Otherwise what came from the share menu: { files, text }, photos or the link of an album.
 export const takeShared = async () => { if (!inApp) return null; const m = await Promise.race([ask('shared'), new Promise(r => setTimeout(r, 5000))]); return m?.files?.length || m?.text ? { files: files(m), text: m.text } : null; };
-export const onShared = f => { on.shared = m => f({ files: files(m), text: m.text }); };
+export const onShared = f => { on.shared = m => f({ files: files(m), text: m.text }); early.splice(0).forEach(m => on[m.ev]?.(m)); };
