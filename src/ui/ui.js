@@ -52,7 +52,7 @@ export class UI {
   get adding() { return !!document.querySelector('dialog.studio[open],dialog.book[open]'); }
   modal() { return !!document.querySelector('dialog[open]'); }
   dialog(cls, label, ...kids) {
-    const d = h('dialog', { class: cls, 'aria-label': label }, ...kids); d.addEventListener('close', () => { d.dispatchEvent(new Event('gone')); d.remove(); }); d.addEventListener('pointerdown', e => { d.hit = e.target === d; }); d.addEventListener('click', e => { if (e.target === d && d.hit && !d.dataset.keep) d.close(); });
+    const d = h('dialog', { class: cls, 'aria-label': label }, ...kids); const shut = d.close.bind(d), end = () => { if (!d.isConnected) return; d.dispatchEvent(new Event('gone')); d.remove(); }; d.close = v => { shut(v); end(); }; d.addEventListener('close', end); // the browser's own event waits for the next drawn frame, which may be long in coming d.addEventListener('pointerdown', e => { d.hit = e.target === d; }); d.addEventListener('click', e => { if (e.target === d && d.hit && !d.dataset.keep) d.close(); });
     document.body.append(d); d.showModal(); return d;
   }
   closeB(d) { return h('button', { class: 'close', 'aria-label': 'سكّر', onclick: () => d().close() }, icon('x')); }
