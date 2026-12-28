@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.MutableContextWrapper;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -50,10 +51,11 @@ public class MainActivity extends Activity {
   boolean working = false;
   ValueCallback<Uri[]> chooser;
   PermissionRequest mic;
-  final List<Uri> shared = new ArrayList<>();
+  JsResult question;             // a yes or no the page waits for
+  List<Uri> shared = new ArrayList<>();
   String words;                  // text from the share menu, such as the link of an album
   // Only files the user picked or shared can be read, each through a random key.
-  final Map<String, Uri> given = new ConcurrentHashMap<>();
+  Map<String, Uri> given = new ConcurrentHashMap<>();
   boolean local = false;          // test builds use only what is inside them
   volatile boolean packed = true; // the site on the internet is the same one that is inside the app
 
@@ -71,12 +73,34 @@ public class MainActivity extends Activity {
       return v.onApplyWindowInsets(i);
     });
     setContentView(root);
+    Object old = getLastNonConfigurationInstance();
+    if (old instanceof MainActivity) { adopt((MainActivity) old); return; }
     if (b == null) take(getIntent());
     open();
   }
 
+  // ---- a new window, the same page ----
+  // Android sometimes builds the window again while the app is open: a new theme, or the first moments after it is installed.
+  // The page moves into the new window as it is, with everything that is being added in it.
+  MainActivity heir;             // the window that took over from this one
+  boolean moving = false;
+  MainActivity now() { return heir == null ? this : heir.now(); }
+
+  @Override public Object onRetainNonConfigurationInstance() { moving = true; return this; }
+
+  void adopt(MainActivity o) {
+    o.heir = this;
+    web = o.web; port = o.port; asked = o.asked; hearing = o.hearing; working = o.working; chooser = o.chooser; mic = o.mic;
+    shared = o.shared; words = o.words; given = o.given; packed = o.packed;
+    ((MutableContextWrapper) web.getContext()).setBaseContext(this);
+    web.setWebViewClient(new Client());
+    web.setWebChromeClient(new Chrome());
+    root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+    if (working) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  }
+
   void open() {
-    web = new WebView(this);
+    web = new WebView(new MutableContextWrapper(this));
     web.setBackgroundColor(Color.parseColor("#02040a"));
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
     WebSettings s = web.getSettings();
@@ -99,12 +123,12 @@ public class MainActivity extends Activity {
     WebMessagePort[] p = web.createWebMessageChannel();
     port = p[0];
     port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
-      @Override public void onMessage(WebMessagePort q, WebMessage m) { hear(m.getData()); }
+      @Override public void onMessage(WebMessagePort q, WebMessage m) { now().hear(m.getData()); }
     });
     web.postWebMessage(new WebMessage("moh-port", new WebMessagePort[]{p[1]}), Uri.parse("https://" + HOST));
   }
 
-  void say(JSONObject o) { if (port != null) port.postMessage(new WebMessage(o.toString())); }
+  void say(JSONObject o) { WebMessagePort p = now().port; if (p != null) p.postMessage(new WebMessage(o.toString())); }
 
   void hear(String text) {
     int id = 0;
@@ -321,7 +345,7 @@ public class MainActivity extends Activity {
   }
   @Override protected void onPause() { super.onPause(); if (!working) web.onPause(); }
   @Override protected void onResume() { super.onResume(); web.onResume(); }
-  @Override protected void onDestroy() { root.removeAllViews(); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { if (question != null) question.cancel(); root.removeAllViews(); if (!moving) web.destroy(); super.onDestroy(); }
 
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
     if (code != MIC || mic == null) return;
@@ -345,7 +369,8 @@ public class MainActivity extends Activity {
       requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
     }
     @Override public boolean onJsConfirm(WebView v, String url, String text, JsResult r) {
-      new AlertDialog.Builder(MainActivity.this).setMessage(text).setPositiveButton("آه", (d, w) -> r.confirm()).setNegativeButton("لا", (d, w) -> r.cancel()).setOnCancelListener(d -> r.cancel()).show();
+      question = r;
+      new AlertDialog.Builder(MainActivity.this).setMessage(text).setPositiveButton("آه", (d, w) -> { question = null; r.confirm(); }).setNegativeButton("لا", (d, w) -> { question = null; r.cancel(); }).setOnCancelListener(d -> { question = null; r.cancel(); }).show();
       return true;
     }
   }
@@ -400,7 +425,7 @@ public class MainActivity extends Activity {
         if (c.getResponseCode() == 200) { byte[] b = all(c.getInputStream()); if (new String(b, StandardCharsets.UTF_8).contains("id=\"ui\"")) page = b; }
         c.disconnect();
       } catch (IOException e) { /* no internet */ }
-      packed = Arrays.equals(mine, page);
+      now().packed = Arrays.equals(mine, page);
       return answer("index.html", new ByteArrayInputStream(page));
     } catch (IOException e) { return null; }
   }

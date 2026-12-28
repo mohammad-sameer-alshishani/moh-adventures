@@ -15,9 +15,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34]
-        part: [album]
-        try: [1, 2, 3]
+        api: [34, 35]
+        part: [pick, album, back, share, life]
+        include:
+          - { api: 30, part: old }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,5 +47,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.api }}-${{ matrix.part }}-${{ matrix.try }}
+          name: shots-${{ matrix.api }}-${{ matrix.part }}
           path: shots
