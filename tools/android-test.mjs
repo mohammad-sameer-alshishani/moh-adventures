@@ -44,12 +44,18 @@ const GITHUB = `const real=window.fetch, J=(o,s=200)=>new Response(JSON.stringif
 const LINK = J + "const i=q('.linkv input[type=password]'); i.value='TEST-ONLY-VALUE'; q('.linkv button[type=submit]').click(); await w(2500); return 1";
 
 if (PART === 'pick') {
-  await newTrip(); shot('new'); await ev("document.querySelector('.from .drop').click()"); await W(9000); shot('google'); ok('Google Photos opens', top().includes(PHOTOS), top());
-  for (let i = 0; i < 5; i++) { const b = await ui(/text="(Allow|Allow all|Skip|Not now|Continue|Don.t allow|Use without an account|While using the app|Got it|Close|Dismiss|Cancel|Turn off backup|Keep off|Don.t back up|Confirm)"/i); if (!b.length) break; tap(b[0]); await W(3500); shot('google-ask'); }
-  let l = await ui(/content-desc="Photo taken/i); if (!l.length) { const d = await ui(/text="(Pictures|Camera|On this device)"/i); if (d.length) { tap(d[0]); await W(3500); l = await ui(/content-desc="Photo taken/i); } }
-  console.log('photos seen', l.length); if (l.length > 1) { sh(`input swipe ${l[0][0] | 0} ${l[0][1] | 0} ${l[0][0] | 0} ${l[0][1] | 0} 900`); await W(1000); tap(l[1]); await W(1200); shot('google-picked'); }
-  const d = await ui(/text="(Done|Add|Select)( \(\d+\))?"|content-desc="Done"/i); if (d.length) tap(d[0]); await until(() => !top().includes(PHOTOS), 10); if (top().includes(PHOTOS)) { shot('google-left'); fs.writeFileSync('shots/google.xml', sh('cat /sdcard/u.xml')); await leave(); }
-  await again(); const t0 = Date.now(); await until(async () => (await ev(items)) > 1, 90); const c = await ev(items); ok('photos came from Google Photos', c > 1, `${c} after ${Math.round((Date.now() - t0) / 1000)}s ${await ev("return document.querySelector('.errs')?.textContent")}`); shot('google-back');
+  // Google Photos has to have been opened once: on a fresh phone its list starts out empty
+  for (const p of ['READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_VISUAL_USER_SELECTED', 'ACCESS_MEDIA_LOCATION', 'POST_NOTIFICATIONS']) sh(`pm grant ${PHOTOS} android.permission.${p}`);
+  const yes = async () => { for (let i = 0; i < 6; i++) { const b = await ui(/text="(Allow|Allow all|Skip|Not now|Continue|Don.t allow|Use without an account|While using the app|Got it|Close|Dismiss|Cancel|Turn off backup|Keep off|Don.t back up|Confirm)"/i); if (!b.length) break; tap(b[0]); await W(3000); } }, seen = () => ui(/content-desc="(Photo|Media|Image)[^"]*(taken|image|photo)?/i);
+  sh(`monkey -p ${PHOTOS} -c android.intent.category.LAUNCHER 1`); await W(12000); await yes(); shot('google-first'); sh(`am start -W -n ${PKG}/.MainActivity`); await again();
+  const choose = async (b, name) => {
+    await ev(`document.querySelector('.from ${b}').click()`); await W(6000); const at = top(); shot(name); await yes(); let l = await until(async () => { const x = await seen(); return x.length > 1 && x; }, 14); if (!l) { const d = await ui(/text="(Pictures|Camera|On this device|Photos)"/i); if (d.length) { tap(d[0]); await W(3500); l = await seen(); } } l ||= [];
+    console.log('photos seen', l.length); if (l.length > 1) { if (b === '.drop') sh(`input swipe ${l[0][0] | 0} ${l[0][1] | 0} ${l[0][0] | 0} ${l[0][1] | 0} 900`); else tap(l[0]); await W(1000); tap(l[1]); await W(1200); shot(name + '-picked'); }
+    const d = await ui(/text="(Done|Add|Select)( \(\d+\))?"|content-desc="Done"/i); if (d.length) tap(d[0]); await until(() => top().includes(PKG), 10); if (!top().includes(PKG)) { shot(name + '-left'); fs.writeFileSync(`shots/${name}.xml`, sh('cat /sdcard/u.xml')); await leave(); } await again(); return { at, n: l.length };
+  };
+  await newTrip(); shot('new'); const g = await choose('.drop', 'google'); ok('Google Photos opens', g.at.includes(PHOTOS), g.at); let from = 'Google Photos';
+  if (g.n < 2) { console.log('NOTE Google Photos has nothing to show on this emulator (no account), so the phone\'s own photos are used instead'); from = "the phone's photos"; await until(() => ev("return !document.querySelector('.from .ph').disabled"), 20); await choose('.ph', 'phone'); }
+  const t0 = Date.now(); await until(async () => (await ev(items)) > 1, 60); const c = await ev(items); ok('photos came from ' + from, c > 1, `${c} after ${Math.round((Date.now() - t0) / 1000)}s ${await ev("return document.querySelector('.errs')?.textContent")}`); shot('back-with-photos');
   // end to end: link once, tell the story, publish, and into the tunnel
   await ev(GITHUB); await ev(J + "btn('اربط GitHub',q('.studio')).click(); await w(600); return 1"); await ev(LINK); ok('the page comes back with the photos after linking', (await ev(items)) > 1); shot('linked');
   const sum = await ev(FILL); ok('the place is known from the name', String(sum).includes('وادي رم') && String(sum).includes('صحراء'), String(sum).replace(/\n/g, ' | ')); await until(() => ev('return !!window.__gh.done'), 60);
